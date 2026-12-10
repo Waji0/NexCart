@@ -1,4 +1,11 @@
-import { Link } from '@tanstack/react-router'
+import { useStore } from '@tanstack/react-store'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Menu, Shield, User, X } from 'lucide-react'
+import { isAdminRole } from '@nexcart/core/roles'
+import { Button } from '@nexcart/ui'
+import { signOut, useSession } from '../../lib/auth-client'
+import { addToast, setMobileNavOpen, uiStore } from '../../stores/ui-store'
+import { ThemeToggle } from '../theme/theme-toggle'
 
 const navItems = [
   { to: '/', label: 'Home' },
@@ -6,28 +13,176 @@ const navItems = [
 ] as const
 
 export function SiteHeader() {
-  return (
-    <header className="border-b border-zinc-200/80 bg-white/80 backdrop-blur dark:border-zinc-800/80 dark:bg-zinc-950/80">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
-        <Link to="/" className="text-lg font-semibold tracking-tight">
-          NexCart
-        </Link>
+  const { data: sessionData, isPending } = useSession()
+  const mobileNavOpen = useStore(uiStore, (state) => state.mobileNavOpen)
+  const navigate = useNavigate()
 
-        <nav className="flex items-center gap-6" aria-label="Main navigation">
-          {navItems.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="text-sm text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
-              activeProps={{
-                className: 'font-medium text-zinc-900 dark:text-white',
-              }}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+  const user = sessionData?.user as
+    | { name: string; email: string; role?: string }
+    | undefined
+  const isAdmin = isAdminRole(user?.role)
+
+  async function handleSignOut() {
+    await signOut()
+    setMobileNavOpen(false)
+    addToast({
+      title: 'Signed out',
+      description: 'See you next time!',
+    })
+    await navigate({ to: '/' })
+  }
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/85 backdrop-blur dark:border-zinc-800/80 dark:bg-zinc-950/85">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
+        <div className="flex items-center gap-8">
+          <Link to="/" className="text-lg font-semibold tracking-tight">
+            NexCart
+          </Link>
+
+          <nav
+            className="hidden items-center gap-6 md:flex"
+            aria-label="Main navigation"
+          >
+            {navItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="text-sm text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                activeProps={{
+                  className: 'font-medium text-zinc-900 dark:text-white',
+                }}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+
+          <div className="hidden items-center gap-2 md:flex">
+            {isPending ? null : user ? (
+              <>
+                {isAdmin ? (
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/admin">
+                      <Shield className="h-4 w-4" />
+                      Admin
+                    </Link>
+                  </Button>
+                ) : null}
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/account">
+                    <User className="h-4 w-4" />
+                    {user.name}
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSignOut}
+                >
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/auth/sign-in">Sign in</Link>
+                </Button>
+                <Button asChild size="sm">
+                  <Link to="/auth/sign-up">Sign up</Link>
+                </Button>
+              </>
+            )}
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label={mobileNavOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen(!mobileNavOpen)}
+          >
+            {mobileNavOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
+          </Button>
+        </div>
       </div>
+
+      {mobileNavOpen ? (
+        <div className="border-t border-zinc-200 bg-white px-4 py-4 md:hidden dark:border-zinc-800 dark:bg-zinc-950">
+          <nav className="flex flex-col gap-3" aria-label="Mobile navigation">
+            {navItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileNavOpen(false)}
+                className="text-sm text-zinc-700 dark:text-zinc-200"
+              >
+                {item.label}
+              </Link>
+            ))}
+            <div className="mt-2 flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              {user ? (
+                <>
+                  <Link
+                    to="/account"
+                    onClick={() => setMobileNavOpen(false)}
+                    className="text-sm font-medium"
+                  >
+                    Account ({user.name})
+                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      to="/admin"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="text-sm font-medium"
+                    >
+                      Admin Dashboard
+                    </Link>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSignOut}
+                  >
+                    Sign out
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      to="/auth/sign-in"
+                      onClick={() => setMobileNavOpen(false)}
+                    >
+                      Sign in
+                    </Link>
+                  </Button>
+                  <Button asChild size="sm">
+                    <Link
+                      to="/auth/sign-up"
+                      onClick={() => setMobileNavOpen(false)}
+                    >
+                      Sign up
+                    </Link>
+                  </Button>
+                </>
+              )}
+            </div>
+          </nav>
+        </div>
+      ) : null}
     </header>
   )
 }

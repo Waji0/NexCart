@@ -1,4 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@nexcart/ui'
 
 export const Route = createFileRoute('/')({
   component: HomePage,
@@ -7,33 +16,64 @@ export const Route = createFileRoute('/')({
 function HomePage() {
   return (
     <section className="mx-auto w-full max-w-6xl px-4 py-16">
-      <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-        Next-generation e-commerce
-      </p>
+      <Badge variant="secondary">Next-generation e-commerce</Badge>
 
-      <h1 className="mt-4 text-4xl font-semibold tracking-tight">NexCart</h1>
+      <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">
+        NexCart
+      </h1>
 
       <p className="mt-4 max-w-2xl text-base leading-7 text-zinc-600 dark:text-zinc-300">
         A type-safe, AI-ready commerce platform built with TanStack Start,
-        TanStack Router, TanStack Query, Drizzle ORM, PostgreSQL + pgvector, and
-        Tailwind CSS v4.
+        TanStack Router, TanStack Query, TanStack Store, TanStack Form, Better
+        Auth, Drizzle ORM, PostgreSQL + pgvector, and Tailwind CSS v4.
       </p>
 
       <div className="mt-8 flex flex-wrap gap-3">
-        <Link
-          to="/products"
-          className="inline-flex items-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-        >
-          Browse Products
-        </Link>
+        <Button asChild>
+          <Link to="/products">Browse Products</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/auth/sign-up">Create Account</Link>
+        </Button>
       </div>
 
-      <div className="mt-10 rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
-        <h2 className="text-lg font-medium">Phase 0 — Architecture Ready</h2>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-          Monorepo structure, TanStack Start app, shared packages, Drizzle ORM
-          schema, and Docker PostgreSQL + pgvector setup are initialized.
-        </p>
+      <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Design System &amp; Theme</CardTitle>
+            <CardDescription>
+              Shared @nexcart/ui primitives + dark mode
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-zinc-600 dark:text-zinc-400">
+            Powered by Tailwind CSS v4, Radix primitives, and TanStack Store for
+            zero-flash theme persistence and toast notifications.
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Better Auth &amp; RBAC</CardTitle>
+            <CardDescription>
+              Session security + protected routes
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-zinc-600 dark:text-zinc-400">
+            Email/password auth backed by PostgreSQL + Drizzle ORM, with
+            server-verified customer and admin route protection.
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Catalog Coming Next</CardTitle>
+            <CardDescription>Phase 2 — Product Catalog MVP</CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-zinc-600 dark:text-zinc-400">
+            Server-rendered product pages, variants, inventory status, SEO
+            metadata, and TanStack Query caching.
+          </CardContent>
+        </Card>
       </div>
     </section>
   )
