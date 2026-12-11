@@ -1,16 +1,17 @@
 import { useState } from 'react'
+import { useThrottledCallback } from '@tanstack/react-pacer'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Check, ChevronRight, ShoppingBag, Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Button, Card, cn, Separator } from '@nexcart/ui'
+import { useAddToCartMutation } from '../../features/cart/queries'
 import { MarkdownContent } from '../../features/catalog/components/markdown-content'
 import {
   getStockBadgeInfo,
   ProductCard,
 } from '../../features/catalog/components/product-card'
 import { productBySlugQueryOptions } from '../../features/catalog/queries'
-import { addToast } from '../../stores/ui-store'
 
 export const Route = createFileRoute('/products/$slug')({
   loader: async ({ context, params }) => {
@@ -51,10 +52,18 @@ export const Route = createFileRoute('/products/$slug')({
 function ProductDetailPage() {
   const { slug } = Route.useParams()
   const { data: product } = useSuspenseQuery(productBySlugQueryOptions(slug))
+  const addToCart = useAddToCartMutation()
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
+  )
+
+  const handleThrottledAddToCart = useThrottledCallback(
+    (productId: string, variantId: string) => {
+      addToCart.mutate({ productId, variantId, quantity: 1 })
+    },
+    { wait: 600 },
   )
 
   if (!product) {
@@ -79,13 +88,9 @@ function ProductDetailPage() {
 
   const attributeEntries = Object.entries(product.attributes)
 
-  function handleAddToCartPreview() {
-    if (!product) return
-    addToast({
-      title: 'Added to cart preview',
-      description: `${product.title}${activeVariant ? ` (${activeVariant.title})` : ''} — full persistent cart & Stripe checkout arrive in Phase 3.`,
-      variant: 'success',
-    })
+  function handleAddToCart() {
+    if (!product || !activeVariant) return
+    handleThrottledAddToCart(product.id, activeVariant.id)
   }
 
   return (
@@ -260,15 +265,17 @@ function ProductDetailPage() {
               type="button"
               size="lg"
               className="flex-1 sm:flex-none sm:min-w-56"
-              disabled={!canPurchase}
-              onClick={handleAddToCartPreview}
+              disabled={!canPurchase || !activeVariant || addToCart.isPending}
+              onClick={handleAddToCart}
             >
               <ShoppingBag className="h-4 w-4" />
-              {displayStockStatus === 'backorder'
-                ? 'Preorder Now'
-                : canPurchase
-                  ? 'Add to Cart'
-                  : 'Out of Stock'}
+              {addToCart.isPending
+                ? 'Adding...'
+                : displayStockStatus === 'backorder'
+                  ? 'Preorder Now'
+                  : canPurchase
+                    ? 'Add to Cart'
+                    : 'Out of Stock'}
             </Button>
           </div>
 

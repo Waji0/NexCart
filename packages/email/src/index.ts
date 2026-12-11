@@ -1,4 +1,9 @@
-// Phase 3: Resend + React Email transactional templates
+export {
+  renderOrderConfirmationHtml,
+  sendOrderConfirmationEmail,
+  type OrderConfirmationEmailInput,
+} from './order-confirmation'
+
 export const EMAIL_TEMPLATES = [
   'order-confirmation',
   'shipping-update',

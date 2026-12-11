@@ -1,0 +1,198 @@
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { formatPrice } from '@nexcart/core/currency'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Separator,
+} from '@nexcart/ui'
+import {
+  cartQueryOptions,
+  useRemoveCartItemMutation,
+  useUpdateCartItemMutation,
+} from '../features/cart/queries'
+
+export const Route = createFileRoute('/cart')({
+  loader: async ({ context }) => {
+    await context.queryClient.ensureQueryData(cartQueryOptions())
+  },
+  head: () => ({
+    meta: [{ title: 'Shopping Cart | NexCart' }],
+  }),
+  component: CartPage,
+})
+
+function CartPage() {
+  const { data: cart } = useQuery(cartQueryOptions())
+  const updateQty = useUpdateCartItemMutation()
+  const removeItem = useRemoveCartItemMutation()
+
+  const items = cart?.items ?? []
+  const subtotal = cart?.subtotalCents ?? 0
+  const estimatedTax = cart?.estimatedTaxCents ?? 0
+  const estimatedShipping =
+    subtotal === 0 ? 0 : (cart?.remainingForFreeShippingCents ?? 0) === 0 ? 0 : 699
+  const estimatedTotal = subtotal + estimatedTax + estimatedShipping
+
+  return (
+    <section className="mx-auto w-full max-w-6xl px-4 py-12">
+      <h1 className="text-3xl font-semibold tracking-tight">Shopping Cart</h1>
+
+      {items.length === 0 ? (
+        <Card className="mt-8 p-12 text-center">
+          <ShoppingBag className="mx-auto h-10 w-10 text-zinc-400" />
+          <p className="mt-4 text-base font-medium">Your cart is empty</p>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Add products from the catalog to begin checkout.
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/products">Browse Catalog</Link>
+          </Button>
+        </Card>
+      ) : (
+        <div className="mt-8 grid gap-8 lg:grid-cols-3">
+          <div className="space-y-4 lg:col-span-2">
+            {items.map((item) => (
+              <Card key={item.id} className="p-4">
+                <div className="flex flex-col gap-4 sm:flex-row">
+                  <Link
+                    to="/products/$slug"
+                    params={{ slug: item.productSlug }}
+                    className="h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900"
+                  >
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.productTitle}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : null}
+                  </Link>
+
+                  <div className="flex flex-1 flex-col justify-between">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <Link
+                          to="/products/$slug"
+                          params={{ slug: item.productSlug }}
+                          className="text-base font-semibold hover:underline"
+                        >
+                          {item.productTitle}
+                        </Link>
+                        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                          {item.variantTitle} · SKU: {item.sku}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeItem.mutate(item.id)}
+                        aria-label={`Remove ${item.productTitle}`}
+                        className="text-zinc-400 transition-colors hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between">
+                      <div className="inline-flex items-center rounded-lg border border-zinc-200 dark:border-zinc-800">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          onClick={() =>
+                            updateQty.mutate({
+                              cartItemId: item.id,
+                              quantity: item.quantity - 1,
+                            })
+                          }
+                          className="p-2 text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <span className="min-w-8 text-center text-sm font-medium">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          onClick={() =>
+                            updateQty.mutate({
+                              cartItemId: item.id,
+                              quantity: item.quantity + 1,
+                            })
+                          }
+                          className="p-2 text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="text-right">
+                        <p className="text-base font-semibold">
+                          {formatPrice(item.lineTotalCents)}
+                        </p>
+                        <p className="text-xs text-zinc-500">
+                          {formatPrice(item.unitPriceCents)} each
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="h-fit">
+            <CardHeader>
+              <CardTitle>Order Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-zinc-600 dark:text-zinc-400">
+                  Subtotal ({cart?.itemCount ?? 0} items)
+                </span>
+                <span className="font-medium">{formatPrice(subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-600 dark:text-zinc-400">
+                  Estimated Shipping
+                </span>
+                <span className="font-medium">
+                  {estimatedShipping === 0
+                    ? 'Free'
+                    : formatPrice(estimatedShipping)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-600 dark:text-zinc-400">
+                  Estimated Tax (8%)
+                </span>
+                <span className="font-medium">{formatPrice(estimatedTax)}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between text-base font-semibold">
+                <span>Estimated Total</span>
+                <span>{formatPrice(estimatedTotal)}</span>
+              </div>
+            </CardContent>
+            <CardFooter className="flex flex-col gap-2">
+              <Button asChild size="lg" className="w-full">
+                <Link to="/checkout">
+                  Checkout
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="w-full">
+                <Link to="/products">Continue Shopping</Link>
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+      )}
+    </section>
+  )
+}

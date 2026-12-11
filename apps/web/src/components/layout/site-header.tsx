@@ -1,9 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Menu, Shield, User, X } from 'lucide-react'
+import { Menu, Shield, ShoppingBag, User, X } from 'lucide-react'
 import { isAdminRole } from '@nexcart/core/roles'
 import { Button } from '@nexcart/ui'
+import { cartQueryOptions } from '../../features/cart/queries'
 import { signOut, useSession } from '../../lib/auth-client'
+import { openCartDrawer } from '../../stores/cart-store'
 import { addToast, setMobileNavOpen, uiStore } from '../../stores/ui-store'
 import { ThemeToggle } from '../theme/theme-toggle'
 
@@ -14,8 +17,10 @@ const navItems = [
 
 export function SiteHeader() {
   const { data: sessionData, isPending } = useSession()
+  const { data: cart } = useQuery(cartQueryOptions())
   const mobileNavOpen = useStore(uiStore, (state) => state.mobileNavOpen)
   const navigate = useNavigate()
+  const cartCount = cart?.itemCount ?? 0
 
   const user = sessionData?.user as
     | { name: string; email: string; role?: string }
@@ -60,6 +65,22 @@ export function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="relative"
+            onClick={openCartDrawer}
+            aria-label={`Open shopping cart (${cartCount} items)`}
+          >
+            <ShoppingBag className="h-4 w-4" />
+            {cartCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+                {cartCount}
+              </span>
+            ) : null}
+          </Button>
+
           <ThemeToggle />
 
           <div className="hidden items-center gap-2 md:flex">

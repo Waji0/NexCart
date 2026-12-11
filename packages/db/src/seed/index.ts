@@ -4,6 +4,7 @@ import {
   categories,
   collectionProducts,
   collections,
+  coupons,
   inventoryRecords,
   productImages,
   products,
@@ -546,6 +547,32 @@ async function seed() {
         priceCents: 1899,
         estimatedDaysMin: 1,
         estimatedDaysMax: 2,
+      },
+    ])
+    .onConflictDoNothing()
+
+  await db
+    .insert(coupons)
+    .values([
+      {
+        code: 'WELCOME10',
+        type: 'percentage',
+        value: 10,
+        minOrderCents: 2500,
+        isActive: true,
+      },
+      {
+        code: 'SAVE20',
+        type: 'fixed_amount',
+        value: 2000,
+        minOrderCents: 10000,
+        isActive: true,
+      },
+      {
+        code: 'FREESHIP',
+        type: 'free_shipping',
+        value: 0,
+        isActive: true,
       },
     ])
     .onConflictDoNothing()
