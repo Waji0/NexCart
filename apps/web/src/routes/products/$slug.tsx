@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useThrottledCallback } from '@tanstack/react-pacer'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Check, ChevronRight, ShoppingBag, Star } from 'lucide-react'
+import { Check, ChevronRight, Heart, ShoppingBag, Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Button, Card, cn, Separator } from '@nexcart/ui'
 import { useAddToCartMutation } from '../../features/cart/queries'
@@ -11,7 +11,14 @@ import {
   getStockBadgeInfo,
   ProductCard,
 } from '../../features/catalog/components/product-card'
+import { RecentlyViewedSection } from '../../features/catalog/components/recently-viewed'
 import { productBySlugQueryOptions } from '../../features/catalog/queries'
+import { ProductReviewsSection } from '../../features/reviews/components/product-reviews'
+import {
+  useToggleWishlistMutation,
+  wishlistQueryOptions,
+} from '../../features/wishlist/queries'
+import { recordRecentlyViewed } from '../../stores/recently-viewed-store'
 
 export const Route = createFileRoute('/products/$slug')({
   loader: async ({ context, params }) => {
@@ -52,12 +59,26 @@ export const Route = createFileRoute('/products/$slug')({
 function ProductDetailPage() {
   const { slug } = Route.useParams()
   const { data: product } = useSuspenseQuery(productBySlugQueryOptions(slug))
+  const { data: wishlist = [] } = useQuery(wishlistQueryOptions())
   const addToCart = useAddToCartMutation()
+  const toggleWishlist = useToggleWishlistMutation()
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
   )
+
+  useEffect(() => {
+    if (!product) return
+    recordRecentlyViewed({
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      priceCents: product.basePriceCents,
+      currency: product.currency,
+      imageUrl: product.primaryImageUrl,
+    })
+  }, [product])
 
   const handleThrottledAddToCart = useThrottledCallback(
     (productId: string, variantId: string) => {
@@ -69,6 +90,8 @@ function ProductDetailPage() {
   if (!product) {
     return null
   }
+
+  const isWishlisted = wishlist.some((w) => w.productId === product.id)
 
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) ??
@@ -277,6 +300,25 @@ function ProductDetailPage() {
                     ? 'Add to Cart'
                     : 'Out of Stock'}
             </Button>
+
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              disabled={toggleWishlist.isPending}
+              onClick={() => toggleWishlist.mutate(product.id)}
+              aria-label={
+                isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'
+              }
+            >
+              <Heart
+                className={cn(
+                  'h-4 w-4',
+                  isWishlisted && 'fill-red-500 text-red-500',
+                )}
+              />
+              {isWishlisted ? 'Saved' : 'Save'}
+            </Button>
           </div>
 
           {attributeEntries.length > 0 ? (
@@ -308,6 +350,12 @@ function ProductDetailPage() {
           </section>
         </>
       ) : null}
+
+      <Separator className="my-12" />
+      <ProductReviewsSection productId={product.id} />
+
+      <Separator className="my-12" />
+      <RecentlyViewedSection excludeProductId={product.id} />
 
       {product.relatedProducts.length > 0 ? (
         <>

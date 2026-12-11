@@ -12,6 +12,7 @@ import {
   orderItems,
   orders,
   payments,
+  shipments,
   shippingMethods,
 } from '@nexcart/db/schema'
 import { sendOrderConfirmationEmail } from '@nexcart/email'
@@ -484,14 +485,26 @@ export const getOrderByNumberFn = createServerFn({ method: 'GET' })
 
     if (!order) return null
 
-    const [items, paymentRows] = await Promise.all([
+    const [items, paymentRows, eventRows, shipmentRows] = await Promise.all([
       db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
       db
         .select()
         .from(payments)
         .where(eq(payments.orderId, order.id))
         .limit(1),
+      db
+        .select()
+        .from(orderEvents)
+        .where(eq(orderEvents.orderId, order.id))
+        .orderBy(asc(orderEvents.createdAt)),
+      db
+        .select()
+        .from(shipments)
+        .where(eq(shipments.orderId, order.id))
+        .limit(1),
     ])
+
+    const shipment = shipmentRows[0] ?? null
 
     return {
       id: order.id,
@@ -507,6 +520,25 @@ export const getOrderByNumberFn = createServerFn({ method: 'GET' })
       shippingAddress: order.shippingAddress ?? null,
       createdAt: order.createdAt.toISOString(),
       paymentStatus: paymentRows[0]?.status ?? null,
+      events: eventRows.map((ev) => ({
+        id: ev.id,
+        status: ev.status,
+        note: ev.note,
+        createdAt: ev.createdAt.toISOString(),
+      })),
+      shipment: shipment
+        ? {
+            carrier: shipment.carrier,
+            trackingNumber: shipment.trackingNumber,
+            trackingUrl: shipment.trackingUrl,
+            shippedAt: shipment.shippedAt
+              ? shipment.shippedAt.toISOString()
+              : null,
+            deliveredAt: shipment.deliveredAt
+              ? shipment.deliveredAt.toISOString()
+              : null,
+          }
+        : null,
       items: items.map((item) => ({
         id: item.id,
         productTitle: item.productTitle,

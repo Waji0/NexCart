@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowRight, Bookmark, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import {
   Button,
@@ -16,6 +16,7 @@ import {
   useRemoveCartItemMutation,
   useUpdateCartItemMutation,
 } from '../features/cart/queries'
+import { useMoveToWishlistMutation } from '../features/wishlist/queries'
 
 export const Route = createFileRoute('/cart')({
   loader: async ({ context }) => {
@@ -31,6 +32,7 @@ function CartPage() {
   const { data: cart } = useQuery(cartQueryOptions())
   const updateQty = useUpdateCartItemMutation()
   const removeItem = useRemoveCartItemMutation()
+  const moveToWishlist = useMoveToWishlistMutation()
 
   const items = cart?.items ?? []
   const subtotal = cart?.subtotalCents ?? 0
@@ -88,14 +90,24 @@ function CartPage() {
                           {item.variantTitle} · SKU: {item.sku}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeItem.mutate(item.id)}
-                        aria-label={`Remove ${item.productTitle}`}
-                        className="text-zinc-400 transition-colors hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => moveToWishlist.mutate(item.id)}
+                          className="inline-flex items-center gap-1 text-xs text-zinc-500 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100"
+                        >
+                          <Bookmark className="h-3.5 w-3.5" />
+                          Save for later
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeItem.mutate(item.id)}
+                          aria-label={`Remove ${item.productTitle}`}
+                          className="text-zinc-400 transition-colors hover:text-red-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="mt-4 flex items-center justify-between">

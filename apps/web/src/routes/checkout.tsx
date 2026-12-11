@@ -19,6 +19,7 @@ import {
   Label,
   Separator,
 } from '@nexcart/ui'
+import { addressesQueryOptions } from '../features/account/queries'
 import { CART_QUERY_KEY, cartQueryOptions } from '../features/cart/queries'
 import {
   createCheckoutOrderFn,
@@ -54,6 +55,10 @@ function CheckoutPage() {
   const { cancelled } = Route.useSearch()
   const { data: sessionData } = useSession()
   const { data: cart } = useQuery(cartQueryOptions())
+  const { data: savedAddresses = [] } = useQuery({
+    ...addressesQueryOptions(),
+    enabled: Boolean(sessionData?.user),
+  })
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -237,6 +242,36 @@ function CheckoutPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
+              {savedAddresses.length > 0 ? (
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Fill from saved address</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {savedAddresses.map((addr) => (
+                      <Button
+                        key={addr.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          form.setFieldValue('fullName', addr.fullName)
+                          form.setFieldValue('line1', addr.line1)
+                          form.setFieldValue('line2', addr.line2 ?? '')
+                          form.setFieldValue('city', addr.city)
+                          form.setFieldValue('state', addr.state ?? '')
+                          form.setFieldValue('postalCode', addr.postalCode)
+                          form.setFieldValue('country', addr.country)
+                          addToast({
+                            title: 'Address applied',
+                            description: `Filled from "${addr.label ?? addr.fullName}".`,
+                          })
+                        }}
+                      >
+                        {addr.label ?? addr.fullName} ({addr.city})
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <form.Field name="email">
                 {(field) => (
                   <div className="space-y-2 sm:col-span-2">

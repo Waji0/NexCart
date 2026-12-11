@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { CheckCircle2, Package } from 'lucide-react'
+import { Check, CheckCircle2, Package, Truck } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import {
   Badge,
@@ -10,9 +10,18 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  cn,
   Separator,
 } from '@nexcart/ui'
 import { getOrderByNumberFn } from '../../features/checkout/server'
+
+const TRACKING_STEPS = [
+  { key: 'pending', label: 'Placed' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'processing', label: 'Processing' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+] as const
 
 export const Route = createFileRoute('/orders/$orderNumber')({
   loader: async ({ params }) => {
@@ -38,6 +47,9 @@ export const Route = createFileRoute('/orders/$orderNumber')({
 
 function OrderConfirmationPage() {
   const { order } = Route.useLoaderData()
+  const activeStepIndex = TRACKING_STEPS.findIndex((s) => s.key === order.status)
+  const isTerminalCancel =
+    order.status === 'cancelled' || order.status === 'refunded'
 
   return (
     <section className="mx-auto w-full max-w-3xl px-4 py-12">
@@ -66,6 +78,66 @@ function OrderConfirmationPage() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {!isTerminalCancel ? (
+            <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+                <Truck className="h-4 w-4" />
+                Order Tracking
+              </h2>
+              <ol className="grid grid-cols-5 gap-2">
+                {TRACKING_STEPS.map((step, idx) => {
+                  const completed =
+                    activeStepIndex >= 0 && idx <= activeStepIndex
+                  return (
+                    <li
+                      key={step.key}
+                      className="flex flex-col items-center text-center"
+                    >
+                      <div
+                        className={cn(
+                          'flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold',
+                          completed
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-zinc-300 text-zinc-400 dark:border-zinc-700',
+                        )}
+                      >
+                        {completed ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                      </div>
+                      <span className="mt-1.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                        {step.label}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ol>
+
+              {order.shipment?.trackingNumber ? (
+                <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">
+                  Carrier: <strong>{order.shipment.carrier ?? 'Standard'}</strong>{' '}
+                  · Tracking: <code>{order.shipment.trackingNumber}</code>
+                </p>
+              ) : null}
+
+              {order.events.length > 0 ? (
+                <ul className="mt-4 space-y-1.5 border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                  {order.events.map((ev) => (
+                    <li key={ev.id} className="flex justify-between gap-2">
+                      <span>
+                        <strong className="capitalize text-zinc-700 dark:text-zinc-200">
+                          {ev.status}
+                        </strong>
+                        {ev.note ? ` — ${ev.note}` : ''}
+                      </span>
+                      <span className="shrink-0">
+                        {new Date(ev.createdAt).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
           {order.guestEmail ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               A confirmation receipt has been sent to{' '}

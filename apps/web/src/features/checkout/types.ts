@@ -50,6 +50,19 @@ export interface OrderDetailView {
   shippingAddress: Record<string, string> | null
   createdAt: string
   paymentStatus: string | null
+  events: Array<{
+    id: string
+    status: string
+    note: string | null
+    createdAt: string
+  }>
+  shipment: {
+    carrier: string | null
+    trackingNumber: string | null
+    trackingUrl: string | null
+    shippedAt: string | null
+    deliveredAt: string | null
+  } | null
   items: Array<{
     id: string
     productTitle: string
