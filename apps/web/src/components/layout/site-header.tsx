@@ -5,6 +5,7 @@ import { Menu, Shield, ShoppingBag, User, X } from 'lucide-react'
 import { isAdminRole } from '@nexcart/core/roles'
 import { Button } from '@nexcart/ui'
 import { cartQueryOptions } from '../../features/cart/queries'
+import { HeaderSearch } from '../../features/search/components/header-search'
 import { signOut, useSession } from '../../lib/auth-client'
 import { openCartDrawer } from '../../stores/cart-store'
 import { addToast, setMobileNavOpen, uiStore } from '../../stores/ui-store'
@@ -13,6 +14,7 @@ import { ThemeToggle } from '../theme/theme-toggle'
 const navItems = [
   { to: '/', label: 'Home' },
   { to: '/products', label: 'Products' },
+  { to: '/search', label: 'Search' },
 ] as const
 
 export function SiteHeader() {
@@ -65,6 +67,8 @@ export function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-2">
+          <HeaderSearch />
+
           <Button
             type="button"
             variant="ghost"

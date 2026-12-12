@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Card, cn } from '@nexcart/ui'
+import { HighlightedText } from '../../search/components/highlighted-text'
 import type { ProductBadge, ProductListItem, StockStatus } from '../types'
 
 const BADGE_LABEL: Record<ProductBadge, string> = {
@@ -56,9 +57,14 @@ export function getStockBadgeInfo(status: StockStatus): {
 export interface ProductCardProps {
   product: ProductListItem
   viewMode?: 'grid' | 'list'
+  highlightQuery?: string
 }
 
-export function ProductCard({ product, viewMode = 'grid' }: ProductCardProps) {
+export function ProductCard({
+  product,
+  viewMode = 'grid',
+  highlightQuery,
+}: ProductCardProps) {
   const stockInfo = getStockBadgeInfo(product.stockStatus)
   const isList = viewMode === 'list'
 
@@ -117,12 +123,15 @@ export function ProductCard({ product, viewMode = 'grid' }: ProductCardProps) {
             params={{ slug: product.slug }}
             className="mt-1.5 block text-base font-semibold tracking-tight text-zinc-900 transition-colors group-hover:text-zinc-700 dark:text-zinc-100 dark:group-hover:text-white"
           >
-            {product.title}
+            <HighlightedText text={product.title} query={highlightQuery} />
           </Link>
 
           {product.shortDescription ? (
             <p className="mt-1.5 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">
-              {product.shortDescription}
+              <HighlightedText
+                text={product.shortDescription}
+                query={highlightQuery}
+              />
             </p>
           ) : null}
         </div>
