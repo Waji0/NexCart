@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { useDebouncedCallback } from '@tanstack/react-pacer'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Check, Lock, Tag } from 'lucide-react'
+import { Check, Gift, Lock, ShieldCheck, Tag } from 'lucide-react'
 import { z } from 'zod'
 import { formatPrice } from '@nexcart/core/currency'
 import {
@@ -70,9 +70,14 @@ function CheckoutPage() {
     useState<CouponValidationResult | null>(null)
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isGift, setIsGift] = useState(false)
+  const [giftWrap, setGiftWrap] = useState(false)
+  const [hidePrices, setHidePrices] = useState(true)
+  const [giftMessage, setGiftMessage] = useState('')
 
   const items = cart?.items ?? []
   const subtotalCents = cart?.subtotalCents ?? 0
+  const giftWrapCents = isGift && giftWrap ? 499 : 0
   const selectedMethod =
     shippingMethods.find((m) => m.id === selectedShippingId) ??
     shippingMethods[0] ??
@@ -87,7 +92,10 @@ function CheckoutPage() {
       ? 0
       : selectedMethod.priceCents
 
-  const taxableSubtotal = Math.max(0, subtotalCents - discountCents)
+  const taxableSubtotal = Math.max(
+    0,
+    subtotalCents + giftWrapCents - discountCents,
+  )
   const taxCents = Math.round(taxableSubtotal * 0.08)
   const totalCents = taxableSubtotal + shippingCents + taxCents
 
@@ -146,6 +154,12 @@ function CheckoutPage() {
             email: value.email,
             shippingMethodId: selectedMethod.id,
             couponCode: couponResult?.valid ? couponResult.code : null,
+            giftOptions: {
+              isGift,
+              giftWrap: isGift && giftWrap,
+              hidePrices: isGift && hidePrices,
+              giftMessage: isGift ? giftMessage : '',
+            },
             shippingAddress: {
               fullName: value.fullName,
               line1: value.line1,
@@ -449,6 +463,75 @@ function CheckoutPage() {
               })}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Gift className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                Gift Options
+              </CardTitle>
+              <CardDescription>
+                Sending this order as a gift? Add a personalized note or premium
+                wrapping.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={isGift}
+                  onChange={(e) => setIsGift(e.target.checked)}
+                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                />
+                This order is a gift
+              </label>
+
+              {isGift ? (
+                <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={giftWrap}
+                        onChange={(e) => setGiftWrap(e.target.checked)}
+                        className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                      />
+                      Add premium gift wrap &amp; ribbon
+                    </span>
+                    <span className="font-semibold">+$4.99</span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={hidePrices}
+                      onChange={(e) => setHidePrices(e.target.checked)}
+                      className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                    />
+                    Hide prices on packing slip
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="checkout-gift-note">
+                      Gift message (optional)
+                    </Label>
+                    <textarea
+                      id="checkout-gift-note"
+                      rows={2}
+                      maxLength={250}
+                      value={giftMessage}
+                      onChange={(e) => setGiftMessage(e.target.value)}
+                      placeholder="Write a personal note to include in the box..."
+                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:focus:ring-zinc-100"
+                    />
+                    <p className="text-right text-[11px] text-zinc-400">
+                      {giftMessage.length}/250
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
         </div>
 
         <div className="space-y-6">
@@ -519,6 +602,14 @@ function CheckoutPage() {
                   </span>
                   <span>{formatPrice(subtotalCents)}</span>
                 </div>
+                {giftWrapCents > 0 ? (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-600 dark:text-zinc-400">
+                      Premium Gift Wrap
+                    </span>
+                    <span>{formatPrice(giftWrapCents)}</span>
+                  </div>
+                ) : null}
                 {discountCents > 0 ? (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                     <span>Discount ({couponResult?.code})</span>
@@ -563,6 +654,11 @@ function CheckoutPage() {
                   </Button>
                 )}
               </form.Subscribe>
+
+              <div className="flex items-center justify-center gap-2 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Apple Pay · Google Pay · Link · Cards via Stripe</span>
+              </div>
             </CardContent>
           </Card>
         </div>

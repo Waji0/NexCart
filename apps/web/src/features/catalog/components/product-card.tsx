@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
@@ -67,6 +68,13 @@ export function ProductCard({
 }: ProductCardProps) {
   const stockInfo = getStockBadgeInfo(product.stockStatus)
   const isList = viewMode === 'list'
+  const swatches = product.variantSwatches ?? []
+  const [activeSwatchId, setActiveSwatchId] = useState<string | null>(
+    swatches[0]?.id ?? null,
+  )
+  const activeSwatch =
+    swatches.find((s) => s.id === activeSwatchId) ?? swatches[0] ?? null
+  const displayPriceCents = activeSwatch?.priceCents ?? product.basePriceCents
 
   return (
     <Card
@@ -134,15 +142,57 @@ export function ProductCard({
               />
             </p>
           ) : null}
+          {swatches.length > 1 ? (
+            <div
+              className="mt-3 flex flex-wrap items-center gap-1.5"
+              aria-label="Available options"
+            >
+              {swatches.slice(0, 5).map((swatch) => {
+                const isSelected = activeSwatch?.id === swatch.id
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    title={swatch.title}
+                    aria-label={`Preview ${swatch.title}`}
+                    onClick={() => setActiveSwatchId(swatch.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border text-[11px] transition-all',
+                      swatch.colorHex
+                        ? 'h-5 w-5 justify-center p-0.5'
+                        : 'px-2 py-0.5',
+                      isSelected
+                        ? 'border-zinc-900 ring-1 ring-zinc-900 dark:border-zinc-100 dark:ring-zinc-100'
+                        : 'border-zinc-300 hover:border-zinc-500 dark:border-zinc-700',
+                    )}
+                  >
+                    {swatch.colorHex ? (
+                      <span
+                        className="h-full w-full rounded-full"
+                        style={{ backgroundColor: swatch.colorHex }}
+                      />
+                    ) : (
+                      <span className="max-w-16 truncate">{swatch.title}</span>
+                    )}
+                  </button>
+                )
+              })}
+              {activeSwatch ? (
+                <span className="ml-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {activeSwatch.title}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="mt-4 flex items-end justify-between gap-2">
           <div className="flex items-baseline gap-2">
             <span className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              {formatPrice(product.basePriceCents, product.currency)}
+              {formatPrice(displayPriceCents, product.currency)}
             </span>
             {product.compareAtPriceCents &&
-            product.compareAtPriceCents > product.basePriceCents ? (
+            product.compareAtPriceCents > displayPriceCents ? (
               <span className="text-xs text-zinc-400 line-through">
                 {formatPrice(product.compareAtPriceCents, product.currency)}
               </span>

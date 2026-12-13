@@ -35,3 +35,14 @@ export interface UpdateCartItemInput {
   cartItemId: string
   quantity: number
 }
+
+export interface CartUpsellItem {
+  productId: string
+  variantId: string
+  slug: string
+  title: string
+  variantTitle: string
+  priceCents: number
+  currency: string
+  imageUrl: string | null
+}

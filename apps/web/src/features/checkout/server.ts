@@ -41,10 +41,20 @@ const validateCouponSchema = z.object({
   subtotalCents: z.number().int().min(0),
 })
 
+const GIFT_WRAP_FEE_CENTS = 499
+
 const createCheckoutSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   shippingMethodId: z.string().uuid('Please select a shipping method'),
   couponCode: z.string().optional().nullable(),
+  giftOptions: z
+    .object({
+      isGift: z.boolean().default(false),
+      giftWrap: z.boolean().default(false),
+      hidePrices: z.boolean().default(true),
+      giftMessage: z.string().max(250).optional().default(''),
+    })
+    .optional(),
   shippingAddress: z.object({
     fullName: z.string().min(2, 'Full name is required'),
     line1: z.string().min(4, 'Street address is required'),
@@ -277,7 +287,24 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
         ? 0
         : method.priceCents
 
-    const taxableSubtotal = Math.max(0, cart.subtotalCents - discountCents)
+    const isGift = Boolean(data.giftOptions?.isGift)
+    const giftWrap = isGift && Boolean(data.giftOptions?.giftWrap)
+    const giftWrapCents = giftWrap ? GIFT_WRAP_FEE_CENTS : 0
+    const giftMessage = isGift
+      ? (data.giftOptions?.giftMessage ?? '').trim().slice(0, 250)
+      : ''
+    const hidePrices = isGift && Boolean(data.giftOptions?.hidePrices)
+
+    const shippingAddressRecord: Record<string, string> = {
+      ...data.shippingAddress,
+      ...(isGift ? { isGift: 'true' } : {}),
+      ...(giftWrap ? { giftWrap: 'true' } : {}),
+      ...(hidePrices ? { hidePrices: 'true' } : {}),
+      ...(giftMessage ? { giftMessage } : {}),
+    }
+
+    const effectiveSubtotalCents = cart.subtotalCents + giftWrapCents
+    const taxableSubtotal = Math.max(0, effectiveSubtotalCents - discountCents)
     const taxCents = Math.round(taxableSubtotal * ESTIMATED_TAX_RATE)
     const totalCents = taxableSubtotal + shippingCents + taxCents
 
@@ -329,13 +356,13 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
           guestEmail: data.email,
           status: isStripeMode ? 'pending' : 'paid',
           currency: cart.currency,
-          subtotalCents: cart.subtotalCents,
+          subtotalCents: effectiveSubtotalCents,
           discountCents,
           shippingCents,
           taxCents,
           totalCents,
           shippingMethodId: method.id,
-          shippingAddress: data.shippingAddress,
+          shippingAddress: shippingAddressRecord,
           billingAddress: data.shippingAddress,
         })
         .returning()
@@ -344,8 +371,8 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
         throw new Error('Failed to create order.')
       }
 
-      await tx.insert(orderItems).values(
-        cart.items.map((item) => ({
+      await tx.insert(orderItems).values([
+        ...cart.items.map((item) => ({
           orderId: order.id,
           productId: item.productId,
           variantId: item.variantId,
@@ -356,7 +383,24 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
           unitPriceCents: item.unitPriceCents,
           totalPriceCents: item.lineTotalCents,
         })),
-      )
+        ...(giftWrap
+          ? [
+              {
+                orderId: order.id,
+                productId: null,
+                variantId: null,
+                productTitle: 'Premium Gift Wrap',
+                variantTitle: hidePrices
+                  ? 'Gift receipt (prices hidden)'
+                  : 'Gift wrap',
+                sku: 'GIFT-WRAP',
+                quantity: 1,
+                unitPriceCents: GIFT_WRAP_FEE_CENTS,
+                totalPriceCents: GIFT_WRAP_FEE_CENTS,
+              },
+            ]
+          : []),
+      ])
 
       await tx.insert(orderEvents).values({
         orderId: order.id,
@@ -465,6 +509,18 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
             },
           },
         })),
+        ...(giftWrap
+          ? [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: cart.currency.toLowerCase(),
+                  unit_amount: GIFT_WRAP_FEE_CENTS,
+                  product_data: { name: 'Premium Gift Wrap' },
+                },
+              },
+            ]
+          : []),
         ...(shippingCents > 0
           ? [
               {

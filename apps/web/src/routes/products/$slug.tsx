@@ -6,13 +6,16 @@ import { Check, ChevronRight, Heart, ShoppingBag, Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Button, Card, cn, Separator } from '@nexcart/ui'
 import { useAddToCartMutation } from '../../features/cart/queries'
+import { DeliveryEstimateCard } from '../../features/catalog/components/delivery-estimate-card'
 import { MarkdownContent } from '../../features/catalog/components/markdown-content'
 import {
   getStockBadgeInfo,
   ProductCard,
 } from '../../features/catalog/components/product-card'
+import { ProductImageZoom } from '../../features/catalog/components/product-image-zoom'
 import { RecentlyViewedSection } from '../../features/catalog/components/recently-viewed'
 import { productBySlugQueryOptions } from '../../features/catalog/queries'
+import { getShippingMethodsFn } from '../../features/checkout/server'
 import { ProductReviewsSection } from '../../features/reviews/components/product-reviews'
 import {
   useToggleWishlistMutation,
@@ -60,10 +63,14 @@ function ProductDetailPage() {
   const { slug } = Route.useParams()
   const { data: product } = useSuspenseQuery(productBySlugQueryOptions(slug))
   const { data: wishlist = [] } = useQuery(wishlistQueryOptions())
+  const { data: shippingMethods = [] } = useQuery({
+    queryKey: ['checkout', 'shipping-methods'],
+    queryFn: () => getShippingMethodsFn(),
+    staleTime: 300_000,
+  })
   const addToCart = useAddToCartMutation()
   const toggleWishlist = useToggleWishlistMutation()
 
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
   )
@@ -105,9 +112,6 @@ function ProductDetailPage() {
   const displayStockStatus = activeVariant?.stockStatus ?? product.stockStatus
   const stockInfo = getStockBadgeInfo(displayStockStatus)
   const canPurchase = displayStockStatus !== 'out_of_stock'
-
-  const activeImage =
-    product.images[selectedImageIndex] ?? product.images[0] ?? null
 
   const attributeEntries = Object.entries(product.attributes)
 
@@ -151,46 +155,7 @@ function ProductDetailPage() {
       </nav>
 
       <div className="grid gap-10 lg:grid-cols-2">
-        <div className="space-y-4">
-          <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900">
-            {activeImage ? (
-              <img
-                src={activeImage.url}
-                alt={activeImage.altText ?? product.title}
-                className="aspect-4/3 w-full object-cover"
-              />
-            ) : (
-              <div className="flex aspect-4/3 w-full items-center justify-center text-sm text-zinc-400">
-                No product image
-              </div>
-            )}
-          </div>
-
-          {product.images.length > 1 ? (
-            <div className="flex gap-3 overflow-x-auto pb-1">
-              {product.images.map((img, idx) => (
-                <button
-                  key={img.id}
-                  type="button"
-                  onClick={() => setSelectedImageIndex(idx)}
-                  aria-label={`View image ${idx + 1}`}
-                  className={cn(
-                    'h-20 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition-all',
-                    idx === selectedImageIndex
-                      ? 'border-zinc-900 dark:border-zinc-100'
-                      : 'border-transparent opacity-70 hover:opacity-100',
-                  )}
-                >
-                  <img
-                    src={img.url}
-                    alt={img.altText ?? `${product.title} thumbnail ${idx + 1}`}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <ProductImageZoom images={product.images} productTitle={product.title} />
 
         <div className="flex flex-col">
           <div className="flex flex-wrap items-center gap-2">
@@ -229,13 +194,13 @@ function ProductDetailPage() {
             ) : null}
           </div>
 
-          <div className="mt-2 flex items-center gap-2 text-sm">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span className={cn('font-medium', stockInfo.className)}>
               {stockInfo.label}
             </span>
             {activeVariant && displayStockStatus === 'low_stock' ? (
-              <span className="text-zinc-500">
-                — Only {activeVariant.quantityAvailable} left
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                Only {activeVariant.quantityAvailable} left — order soon
               </span>
             ) : null}
             {activeVariant ? (
@@ -320,6 +285,12 @@ function ProductDetailPage() {
               {isWishlisted ? 'Saved' : 'Save'}
             </Button>
           </div>
+
+          <DeliveryEstimateCard
+            shippingMethods={shippingMethods}
+            priceCents={displayPrice}
+            currency={product.currency}
+          />
 
           {attributeEntries.length > 0 ? (
             <Card className="mt-8 p-4">

@@ -1,10 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { and, eq } from '@nexcart/db'
+import { and, asc, desc, eq, inArray } from '@nexcart/db'
 import {
   cartItems,
   carts,
   inventoryRecords,
+  productImages,
+  products,
   productVariants,
 } from '@nexcart/db/schema'
 import { getDb } from '../../lib/db'
@@ -13,7 +15,7 @@ import {
   hydrateCartById,
   resolveCartId,
 } from './cart-helpers.server'
-import type { CartSummary } from './types'
+import type { CartSummary, CartUpsellItem } from './types'
 
 const addToCartSchema = z.object({
   productId: z.string().uuid(),
@@ -198,5 +200,107 @@ export const clearCartFn = createServerFn({ method: 'POST' }).handler(
 
     await db.delete(cartItems).where(eq(cartItems.cartId, cartId))
     return hydrateCartById(cartId)
+  },
+)
+
+export const getCartUpsellsFn = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<CartUpsellItem[]> => {
+    try {
+      const db = getDb()
+      const cartId = await resolveCartId(false)
+      const currentCart = cartId ? await hydrateCartById(cartId) : null
+      const inCartProductIds = new Set(
+        currentCart?.items.map((item) => item.productId) ?? [],
+      )
+      const remaining = currentCart?.remainingForFreeShippingCents ?? 0
+
+      const rows = await db
+        .select({
+          product: products,
+          variant: productVariants,
+          inventory: inventoryRecords,
+        })
+        .from(products)
+        .innerJoin(
+          productVariants,
+          eq(productVariants.productId, products.id),
+        )
+        .leftJoin(
+          inventoryRecords,
+          eq(inventoryRecords.variantId, productVariants.id),
+        )
+        .where(eq(products.status, 'active'))
+        .orderBy(desc(productVariants.isDefault), asc(productVariants.priceCents))
+
+      const candidateByProduct = new Map<
+        string,
+        {
+          productId: string
+          variantId: string
+          slug: string
+          title: string
+          variantTitle: string
+          priceCents: number
+          currency: string
+        }
+      >()
+
+      for (const row of rows) {
+        if (inCartProductIds.has(row.product.id)) continue
+        if (candidateByProduct.has(row.product.id)) continue
+        const available = row.inventory?.quantityAvailable ?? 0
+        const allowBackorder = row.inventory?.allowBackorder ?? false
+        if (!allowBackorder && available <= 0) continue
+
+        candidateByProduct.set(row.product.id, {
+          productId: row.product.id,
+          variantId: row.variant.id,
+          slug: row.product.slug,
+          title: row.product.title,
+          variantTitle: row.variant.title,
+          priceCents: row.variant.priceCents,
+          currency: row.product.currency,
+        })
+      }
+
+      const candidates = Array.from(candidateByProduct.values())
+      candidates.sort((a, b) => {
+        if (remaining > 0) {
+          return (
+            Math.abs(a.priceCents - remaining) -
+            Math.abs(b.priceCents - remaining)
+          )
+        }
+        return a.priceCents - b.priceCents
+      })
+
+      const picked = candidates.slice(0, 3)
+      if (picked.length === 0) return []
+
+      const images = await db
+        .select()
+        .from(productImages)
+        .where(
+          inArray(
+            productImages.productId,
+            picked.map((p) => p.productId),
+          ),
+        )
+        .orderBy(desc(productImages.isPrimary), asc(productImages.sortOrder))
+
+      const imageMap = new Map<string, string>()
+      for (const img of images) {
+        if (!imageMap.has(img.productId)) {
+          imageMap.set(img.productId, img.url)
+        }
+      }
+
+      return picked.map((item) => ({
+        ...item,
+        imageUrl: imageMap.get(item.productId) ?? null,
+      }))
+    } catch {
+      return []
+    }
   },
 )

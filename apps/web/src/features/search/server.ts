@@ -13,7 +13,12 @@ import {
 import { getDb } from '../../lib/db'
 import { enforceRateLimit } from '../../lib/rate-limit.server'
 import { getOptionalUserId } from '../account/account-helpers.server'
-import type { ProductListItem, StockStatus } from '../catalog/types'
+import type {
+  ProductListItem,
+  ProductVariantSwatch,
+  StockStatus,
+} from '../catalog/types'
+import { resolveSwatchColorHex } from '../catalog/server'
 import type {
   SearchFacetCount,
   SearchResponse,
@@ -151,7 +156,11 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
               ),
             db
               .select({
+                id: productVariants.id,
                 productId: productVariants.productId,
+                title: productVariants.title,
+                priceCents: productVariants.priceCents,
+                options: productVariants.options,
                 quantityAvailable: inventoryRecords.quantityAvailable,
                 lowStockThreshold: inventoryRecords.lowStockThreshold,
                 allowBackorder: inventoryRecords.allowBackorder,
@@ -161,7 +170,11 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
                 inventoryRecords,
                 eq(inventoryRecords.variantId, productVariants.id),
               )
-              .where(inArray(productVariants.productId, productIds)),
+              .where(inArray(productVariants.productId, productIds))
+              .orderBy(
+                desc(productVariants.isDefault),
+                asc(productVariants.priceCents),
+              ),
             db
               .select({
                 productId: reviews.productId,
@@ -197,6 +210,7 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
       string,
       { total: number; threshold: number; backorder: boolean }
     >()
+    const swatchMap = new Map<string, ProductVariantSwatch[]>()
     for (const v of variants) {
       const qty = v.quantityAvailable ?? 0
       const threshold = v.lowStockThreshold ?? 5
@@ -209,6 +223,15 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
         existing.backorder = existing.backorder || backorder
         existing.threshold = Math.min(existing.threshold, threshold)
       }
+
+      const list = swatchMap.get(v.productId) ?? []
+      list.push({
+        id: v.id,
+        title: v.title,
+        colorHex: resolveSwatchColorHex(v.title, v.options),
+        priceCents: v.priceCents,
+      })
+      swatchMap.set(v.productId, list)
     }
 
     const reviewMap = new Map(
@@ -257,6 +280,7 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
           totalStock: stock.total,
           averageRating: review ? review.avg : null,
           reviewCount: review ? review.count : 0,
+          variantSwatches: swatchMap.get(p.id) ?? [],
         },
       }
     })

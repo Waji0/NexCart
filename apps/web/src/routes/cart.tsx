@@ -11,6 +11,7 @@ import {
   CardTitle,
   Separator,
 } from '@nexcart/ui'
+import { CartUpsellStrip } from '../features/cart/components/cart-upsell-strip'
 import {
   cartQueryOptions,
   useRemoveCartItemMutation,
@@ -36,9 +37,15 @@ function CartPage() {
 
   const items = cart?.items ?? []
   const subtotal = cart?.subtotalCents ?? 0
+  const remaining = cart?.remainingForFreeShippingCents ?? 7500
+  const threshold = cart?.freeShippingThresholdCents ?? 7500
+  const freeShippingProgress = Math.min(
+    100,
+    Math.round((subtotal / threshold) * 100),
+  )
   const estimatedTax = cart?.estimatedTaxCents ?? 0
   const estimatedShipping =
-    subtotal === 0 ? 0 : (cart?.remainingForFreeShippingCents ?? 0) === 0 ? 0 : 699
+    subtotal === 0 ? 0 : remaining === 0 ? 0 : 699
   const estimatedTotal = subtotal + estimatedTax + estimatedShipping
 
   return (
@@ -59,6 +66,20 @@ function CartPage() {
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
+            <Card className="bg-zinc-50/80 p-4 dark:bg-zinc-900/50">
+              <p className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                {remaining === 0
+                  ? 'You unlocked FREE Standard Shipping!'
+                  : `Add ${formatPrice(remaining)} more to unlock FREE Standard Shipping.`}
+              </p>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${freeShippingProgress}%` }}
+                />
+              </div>
+            </Card>
+
             {items.map((item) => (
               <Card key={item.id} className="p-4">
                 <div className="flex flex-col gap-4 sm:flex-row">
@@ -156,6 +177,8 @@ function CartPage() {
                 </div>
               </Card>
             ))}
+
+            <CartUpsellStrip remainingForFreeShippingCents={remaining} />
           </div>
 
           <Card className="h-fit">
@@ -201,6 +224,9 @@ function CartPage() {
               <Button asChild variant="outline" className="w-full">
                 <Link to="/products">Continue Shopping</Link>
               </Button>
+              <p className="pt-1 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
+                Express Checkout available via Apple Pay, Google Pay &amp; Link
+              </p>
             </CardFooter>
           </Card>
         </div>

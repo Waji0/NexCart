@@ -4,6 +4,7 @@ import { addToast } from '../../stores/ui-store'
 import {
   addToCartFn,
   getCartFn,
+  getCartUpsellsFn,
   removeCartItemFn,
   updateCartItemQtyFn,
 } from './server'
@@ -14,12 +15,20 @@ import type {
 } from './types'
 
 export const CART_QUERY_KEY = ['cart'] as const
+export const CART_UPSELLS_QUERY_KEY = ['cart', 'upsells'] as const
 
 export const cartQueryOptions = () =>
   queryOptions({
     queryKey: CART_QUERY_KEY,
     queryFn: () => getCartFn(),
     staleTime: 15_000,
+  })
+
+export const cartUpsellsQueryOptions = () =>
+  queryOptions({
+    queryKey: CART_UPSELLS_QUERY_KEY,
+    queryFn: () => getCartUpsellsFn(),
+    staleTime: 30_000,
   })
 
 function recalculateSummary(
@@ -51,6 +60,7 @@ export function useAddToCartMutation() {
     mutationFn: (input: AddToCartInput) => addToCartFn({ data: input }),
     onSuccess: (nextCart) => {
       queryClient.setQueryData(CART_QUERY_KEY, nextCart)
+      void queryClient.invalidateQueries({ queryKey: CART_UPSELLS_QUERY_KEY })
       openCartDrawer()
       addToast({
         title: 'Added to cart',

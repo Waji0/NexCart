@@ -11,6 +11,7 @@ import {
   useRemoveCartItemMutation,
   useUpdateCartItemMutation,
 } from '../queries'
+import { CartUpsellStrip } from './cart-upsell-strip'
 
 export function CartDrawer() {
   const isOpen = useStore(cartStore, (state) => state.isDrawerOpen)
@@ -185,6 +186,13 @@ export function CartDrawer() {
               ))}
             </ul>
           )}
+
+          {items.length > 0 ? (
+            <CartUpsellStrip
+              remainingForFreeShippingCents={remaining}
+              onNavigate={closeCartDrawer}
+            />
+          ) : null}
         </div>
 
         {items.length > 0 ? (
@@ -216,6 +224,9 @@ export function CartDrawer() {
               >
                 <Link to="/cart">View Full Cart</Link>
               </Button>
+              <p className="pt-1 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
+                Express checkout supported: Apple Pay · Google Pay · Link
+              </p>
             </div>
           </div>
         ) : null}

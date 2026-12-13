@@ -24,6 +24,7 @@ export function HeaderSearch() {
   const [inputValue, setInputValue] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
 
   const recentTerms = useStore(searchStore, (state) => state.recentTerms)
 
@@ -93,9 +94,40 @@ export function HeaderSearch() {
           placeholder="Search products, brands..."
           value={inputValue}
           onFocus={() => setIsOpen(true)}
+          onKeyDown={(e) => {
+            const productSuggestions = suggestions?.products ?? []
+            if (e.key === 'Escape') {
+              setIsOpen(false)
+              setActiveIndex(-1)
+              return
+            }
+            if (!isOpen || productSuggestions.length === 0) return
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setActiveIndex((prev) => (prev + 1) % productSuggestions.length)
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setActiveIndex((prev) =>
+                prev <= 0 ? productSuggestions.length - 1 : prev - 1,
+              )
+            } else if (e.key === 'Enter' && activeIndex >= 0) {
+              const picked = productSuggestions[activeIndex]
+              if (picked) {
+                e.preventDefault()
+                recordRecentSearch(debouncedQuery || inputValue)
+                setIsOpen(false)
+                setActiveIndex(-1)
+                void navigate({
+                  to: '/products/$slug',
+                  params: { slug: picked.slug },
+                })
+              }
+            }
+          }}
           onChange={(e) => {
             const next = e.target.value
             setInputValue(next)
+            setActiveIndex(-1)
             updateDebounced(next)
             setIsOpen(true)
           }}
@@ -126,16 +158,22 @@ export function HeaderSearch() {
                     Products
                   </p>
                   <ul>
-                    {suggestions.products.map((product) => (
+                    {suggestions.products.map((product, idx) => (
                       <li key={product.id}>
                         <Link
                           to="/products/$slug"
                           params={{ slug: product.slug }}
+                          onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => {
                             recordRecentSearch(debouncedQuery)
                             setIsOpen(false)
+                            setActiveIndex(-1)
                           }}
-                          className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                          className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors ${
+                            idx === activeIndex
+                              ? 'bg-zinc-100 dark:bg-zinc-900'
+                              : 'hover:bg-zinc-100 dark:hover:bg-zinc-900'
+                          }`}
                         >
                           {product.imageUrl ? (
                             <img

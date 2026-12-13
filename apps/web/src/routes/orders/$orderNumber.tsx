@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Check, CheckCircle2, Package, Truck } from 'lucide-react'
+import { Check, CheckCircle2, Gift, Package, Truck } from 'lucide-react'
 import { z } from 'zod'
 import { formatPrice } from '@nexcart/core/currency'
 import {
@@ -181,6 +181,28 @@ function OrderConfirmationPage() {
               ))}
             </ul>
           </div>
+
+          {order.shippingAddress?.isGift === 'true' ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+              <div className="flex items-center gap-2 font-semibold text-emerald-900 dark:text-emerald-200">
+                <Gift className="h-4 w-4" />
+                Gift Order
+                {order.shippingAddress.giftWrap === 'true'
+                  ? ' · Premium Gift Wrap Included'
+                  : ''}
+              </div>
+              {order.shippingAddress.giftMessage ? (
+                <p className="mt-1.5 italic text-emerald-800 dark:text-emerald-300">
+                  &ldquo;{order.shippingAddress.giftMessage}&rdquo;
+                </p>
+              ) : null}
+              {order.shippingAddress.hidePrices === 'true' ? (
+                <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
+                  Prices will be hidden on the packing slip.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {order.shippingAddress ? (
             <div className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">

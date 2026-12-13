@@ -16,8 +16,49 @@ import type {
   ProductDetail,
   ProductListItem,
   ProductVariantDetail,
+  ProductVariantSwatch,
   StockStatus,
 } from './types'
+
+const COLOR_SWATCH_MAP: Array<[string, string]> = [
+  ['obsidian', '#18181b'],
+  ['midnight', '#1e293b'],
+  ['black', '#18181b'],
+  ['graphite', '#3f3f46'],
+  ['slate', '#475569'],
+  ['titanium', '#71717a'],
+  ['silver', '#d4d4d8'],
+  ['white', '#f4f4f5'],
+  ['ivory', '#fafaf9'],
+  ['sand', '#d6c7b2'],
+  ['gold', '#d97706'],
+  ['amber', '#f59e0b'],
+  ['terracotta', '#c2410c'],
+  ['rust', '#9a3412'],
+  ['crimson', '#dc2626'],
+  ['rose', '#f43f5e'],
+  ['sage', '#6b8e78'],
+  ['olive', '#4d7c0f'],
+  ['emerald', '#10b981'],
+  ['forest', '#15803d'],
+  ['navy', '#1e3a8a'],
+  ['cobalt', '#2563eb'],
+  ['sky', '#0ea5e9'],
+  ['blue', '#3b82f6'],
+]
+
+export function resolveSwatchColorHex(
+  title: string,
+  options?: Record<string, string> | null,
+): string | null {
+  const candidate = [title, ...Object.values(options ?? {})]
+    .join(' ')
+    .toLowerCase()
+  for (const [keyword, hex] of COLOR_SWATCH_MAP) {
+    if (candidate.includes(keyword)) return hex
+  }
+  return null
+}
 
 const catalogInputSchema = z
   .object({
@@ -63,7 +104,11 @@ async function hydrateProductListItems(
       .orderBy(desc(productImages.isPrimary), asc(productImages.sortOrder)),
     db
       .select({
+        id: productVariants.id,
         productId: productVariants.productId,
+        title: productVariants.title,
+        priceCents: productVariants.priceCents,
+        options: productVariants.options,
         quantityAvailable: inventoryRecords.quantityAvailable,
         lowStockThreshold: inventoryRecords.lowStockThreshold,
         allowBackorder: inventoryRecords.allowBackorder,
@@ -73,7 +118,8 @@ async function hydrateProductListItems(
         inventoryRecords,
         eq(inventoryRecords.variantId, productVariants.id),
       )
-      .where(inArray(productVariants.productId, productIds)),
+      .where(inArray(productVariants.productId, productIds))
+      .orderBy(desc(productVariants.isDefault), asc(productVariants.priceCents)),
     db.select().from(categories),
     db
       .select({
@@ -110,6 +156,7 @@ async function hydrateProductListItems(
     string,
     { total: number; threshold: number; backorder: boolean }
   >()
+  const swatchMap = new Map<string, ProductVariantSwatch[]>()
   for (const v of variants) {
     const qty = v.quantityAvailable ?? 0
     const threshold = v.lowStockThreshold ?? 5
@@ -126,6 +173,15 @@ async function hydrateProductListItems(
       existing.backorder = existing.backorder || backorder
       existing.threshold = Math.min(existing.threshold, threshold)
     }
+
+    const list = swatchMap.get(v.productId) ?? []
+    list.push({
+      id: v.id,
+      title: v.title,
+      colorHex: resolveSwatchColorHex(v.title, v.options),
+      priceCents: v.priceCents,
+    })
+    swatchMap.set(v.productId, list)
   }
 
   const reviewMap = new Map(
@@ -167,6 +223,7 @@ async function hydrateProductListItems(
       totalStock: stock.total,
       averageRating: review ? review.avg : null,
       reviewCount: review ? review.count : 0,
+      variantSwatches: swatchMap.get(p.id) ?? [],
     }
   })
 }

@@ -40,6 +40,13 @@ export interface ProductVariantDetail {
   stockStatus: StockStatus
 }
 
+export interface ProductVariantSwatch {
+  id: string
+  title: string
+  colorHex: string | null
+  priceCents: number
+}
+
 export interface ProductListItem {
   id: string
   title: string
@@ -62,6 +69,7 @@ export interface ProductListItem {
   totalStock: number
   averageRating: number | null
   reviewCount: number
+  variantSwatches?: ProductVariantSwatch[]
 }
 
 export interface ProductDetail extends ProductListItem {
