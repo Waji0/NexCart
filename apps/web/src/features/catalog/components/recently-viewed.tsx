@@ -1,23 +1,19 @@
-import { useEffect } from 'react'
-import { useStore } from '@tanstack/react-store'
+import { useLiveQuery } from '@tanstack/react-db'
 import { Link } from '@tanstack/react-router'
 import { formatPrice } from '@nexcart/core/currency'
 import { Card } from '@nexcart/ui'
-import {
-  hydrateRecentlyViewed,
-  recentlyViewedStore,
-} from '../../../stores/recently-viewed-store'
+import { recentlyViewedCollection } from '../../../lib/recently-viewed-db'
 
 export function RecentlyViewedSection({
   excludeProductId,
 }: {
   excludeProductId?: string
 }) {
-  const items = useStore(recentlyViewedStore, (state) => state.items)
-
-  useEffect(() => {
-    hydrateRecentlyViewed()
-  }, [])
+  const { data: items = [] } = useLiveQuery((q) =>
+    q
+      .from({ item: recentlyViewedCollection })
+      .orderBy(({ item }) => item.viewedAt, 'desc'),
+  )
 
   const visible = excludeProductId
     ? items.filter((item) => item.id !== excludeProductId)

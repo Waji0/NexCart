@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { useStore } from '@tanstack/react-store'
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -34,19 +35,7 @@ export function AdminCommandPalette() {
   const isOpen = useStore(adminStore, (state) => state.commandPaletteOpen)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        toggleCommandPalette()
-      } else if (event.key === 'Escape' && adminStore.state.commandPaletteOpen) {
-        setCommandPaletteOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  const [activeIndex, setActiveIndex] = useState(0)
 
   const commands = useMemo<PaletteCommand[]>(
     () => [
@@ -134,6 +123,64 @@ export function AdminCommandPalette() {
     )
   }, [commands, query])
 
+  const safeActiveIndex =
+    filtered.length === 0 ? 0 : Math.min(activeIndex, filtered.length - 1)
+
+  function runCommand(cmd: PaletteCommand) {
+    setCommandPaletteOpen(false)
+    setQuery('')
+    setActiveIndex(0)
+    cmd.action()
+  }
+
+  useHotkey(
+    'Mod+K',
+    (event) => {
+      event.preventDefault()
+      toggleCommandPalette()
+    },
+    { ignoreInputs: false },
+  )
+
+  useHotkey(
+    'Escape',
+    () => {
+      setCommandPaletteOpen(false)
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
+
+  useHotkey(
+    'ArrowDown',
+    (event) => {
+      if (filtered.length === 0) return
+      event.preventDefault()
+      setActiveIndex((prev) => (prev + 1) % filtered.length)
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
+
+  useHotkey(
+    'ArrowUp',
+    (event) => {
+      if (filtered.length === 0) return
+      event.preventDefault()
+      setActiveIndex((prev) => (prev - 1 + filtered.length) % filtered.length)
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
+
+  useHotkey(
+    'Enter',
+    (event) => {
+      const selected = filtered[safeActiveIndex]
+      if (!selected) return
+      event.preventDefault()
+      runCommand(selected)
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
+
   if (!isOpen) return null
 
   return (
@@ -155,7 +202,10 @@ export function AdminCommandPalette() {
             autoFocus
             placeholder="Type a command or search admin pages..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActiveIndex(0)
+            }}
             className="border-0 pl-9 shadow-none focus-visible:ring-0"
           />
         </div>
@@ -166,18 +216,20 @@ export function AdminCommandPalette() {
               No matching commands.
             </li>
           ) : (
-            filtered.map((cmd) => {
+            filtered.map((cmd, idx) => {
               const Icon = cmd.icon
+              const isActive = idx === safeActiveIndex
               return (
                 <li key={cmd.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      setCommandPaletteOpen(false)
-                      setQuery('')
-                      cmd.action()
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => runCommand(cmd)}
+                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
+                      isActive
+                        ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100'
+                        : 'hover:bg-zinc-100 dark:hover:bg-zinc-900'
+                    }`}
                   >
                     <span className="flex items-center gap-2.5 font-medium">
                       <Icon className="h-4 w-4 text-zinc-500" />

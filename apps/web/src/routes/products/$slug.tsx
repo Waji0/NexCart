@@ -18,7 +18,7 @@ import {
   useToggleWishlistMutation,
   wishlistQueryOptions,
 } from '../../features/wishlist/queries'
-import { recordRecentlyViewed } from '../../stores/recently-viewed-store'
+import { recordRecentlyViewedItem } from '../../lib/recently-viewed-db'
 
 export const Route = createFileRoute('/products/$slug')({
   loader: async ({ context, params }) => {
@@ -70,7 +70,7 @@ function ProductDetailPage() {
 
   useEffect(() => {
     if (!product) return
-    recordRecentlyViewed({
+    recordRecentlyViewedItem({
       id: product.id,
       slug: product.slug,
       title: product.title,

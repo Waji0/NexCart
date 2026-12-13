@@ -5,8 +5,55 @@
 
 :root {
   color-scheme: light;
+  --th-background: #fafafa;
+  --th-token: #24292f;
+  --th-comment: #6e7781;
+  --th-keyword: #cf222e;
+  --th-string: #0a3069;
+  --th-number: #0550ae;
+  --th-function: #8250df;
+  --th-type: #953800;
+  --th-property: #0550ae;
+  --th-operator: #cf222e;
+  --th-tag: #116329;
+  --th-attr: #0550ae;
+  --th-literal: #0550ae;
+  --th-variable: #24292f;
 }
 
 .dark {
   color-scheme: dark;
+  --th-background: #09090b;
+  --th-token: #e6edf3;
+  --th-comment: #8b949e;
+  --th-keyword: #ff7b72;
+  --th-string: #a5d6ff;
+  --th-number: #79c0ff;
+  --th-function: #d2a8ff;
+  --th-type: #ffa657;
+  --th-property: #79c0ff;
+  --th-operator: #ff7b72;
+  --th-tag: #7ee787;
+  --th-attr: #79c0ff;
+  --th-literal: #79c0ff;
+  --th-variable: #e6edf3;
 }
+
+pre.th-code {
+  background: var(--th-background);
+  color: var(--th-token);
+}
+
+.th-token { color: var(--th-token); }
+.th-comment { color: var(--th-comment); }
+.th-keyword { color: var(--th-keyword); }
+.th-string { color: var(--th-string); }
+.th-number { color: var(--th-number); }
+.th-function { color: var(--th-function); }
+.th-type { color: var(--th-type); }
+.th-property { color: var(--th-property); }
+.th-operator { color: var(--th-operator); }
+.th-tag { color: var(--th-tag); }
+.th-attr { color: var(--th-attr); }
+.th-literal { color: var(--th-literal); }
+.th-variable { color: var(--th-variable); }

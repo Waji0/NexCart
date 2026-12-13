@@ -1,4 +1,11 @@
+import crypto from 'node:crypto'
+import { chat, embed, streamToText } from '@tanstack/ai'
+import { anthropicText } from '@tanstack/ai-anthropic'
+import { openaiEmbedding, openaiText } from '@tanstack/ai-openai'
+
 export const AI_EMBEDDING_DIMENSIONS = 1536
+
+export type AiProviderMode = 'openai' | 'anthropic' | 'local'
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
@@ -7,13 +14,54 @@ export interface ChatMessage {
 
 export interface ChatCompletionResult {
   content: string
-  mode: 'openai' | 'local'
+  mode: AiProviderMode
 }
 
 export interface EmbeddingResult {
   vector: number[]
   model: string
   mode: 'openai' | 'local'
+}
+
+function splitMessages(messages: ChatMessage[]) {
+  const systemPrompts: string[] = []
+  const conversation: Array<{ role: 'user' | 'assistant'; content: string }> =
+    []
+
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      systemPrompts.push(msg.content)
+    } else {
+      conversation.push({ role: msg.role, content: msg.content })
+    }
+  }
+
+  return { systemPrompts, conversation }
+}
+
+export function resolveActiveTextProvider():
+  | {
+      mode: 'openai'
+      adapter: ReturnType<typeof openaiText>
+    }
+  | {
+      mode: 'anthropic'
+      adapter: ReturnType<typeof anthropicText>
+    }
+  | null {
+  if (process.env.OPENAI_API_KEY) {
+    return {
+      mode: 'openai',
+      adapter: openaiText('gpt-4o-mini'),
+    }
+  }
+  if (process.env.ANTHROPIC_API_KEY) {
+    return {
+      mode: 'anthropic',
+      adapter: anthropicText('claude-haiku-5-5'),
+    }
+  }
+  return null
 }
 
 /**
@@ -58,43 +106,32 @@ export async function createEmbedding(text: string): Promise<EmbeddingResult> {
     }
   }
 
-  const response = await fetch('https://api.openai.com/v1/embeddings', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'text-embedding-3-small',
+  try {
+    const result = await embed({
+      adapter: openaiEmbedding('text-embedding-3-small'),
       input: clean,
-    }),
-  })
+    })
 
-  if (!response.ok) {
+    const embedding = result.embeddings[0]?.vector
+    if (!embedding || embedding.length !== AI_EMBEDDING_DIMENSIONS) {
+      return {
+        vector: createLocalDeterministicEmbedding(clean),
+        model: 'local-hash-1536',
+        mode: 'local',
+      }
+    }
+
+    return {
+      vector: embedding,
+      model: 'text-embedding-3-small',
+      mode: 'openai',
+    }
+  } catch {
     return {
       vector: createLocalDeterministicEmbedding(clean),
       model: 'local-hash-1536',
       mode: 'local',
     }
-  }
-
-  const json = (await response.json()) as {
-    data?: Array<{ embedding?: number[] }>
-  }
-  const embedding = json.data?.[0]?.embedding
-
-  if (!embedding || embedding.length !== AI_EMBEDDING_DIMENSIONS) {
-    return {
-      vector: createLocalDeterministicEmbedding(clean),
-      model: 'local-hash-1536',
-      mode: 'local',
-    }
-  }
-
-  return {
-    vector: embedding,
-    model: 'text-embedding-3-small',
-    mode: 'openai',
   }
 }
 
@@ -102,40 +139,60 @@ export async function createChatCompletion(
   messages: ChatMessage[],
   fallbackText: string,
 ): Promise<ChatCompletionResult> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
+  const provider = resolveActiveTextProvider()
+  if (!provider) {
     return { content: fallbackText, mode: 'local' }
   }
 
+  const { systemPrompts, conversation } = splitMessages(messages)
+
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        temperature: 0.3,
-        max_tokens: 600,
-        messages,
-      }),
+    const stream = chat({
+      adapter: provider.adapter,
+      threadId: crypto.randomUUID(),
+      systemPrompts,
+      messages: conversation,
     })
 
-    if (!response.ok) {
-      return { content: fallbackText, mode: 'local' }
-    }
-
-    const json = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
-    }
-    const content = json.choices?.[0]?.message?.content?.trim()
+    const { text } = await streamToText(stream)
+    const content = text.trim()
     if (!content) {
       return { content: fallbackText, mode: 'local' }
     }
 
-    return { content, mode: 'openai' }
+    return { content, mode: provider.mode }
   } catch {
     return { content: fallbackText, mode: 'local' }
+  }
+}
+
+export function streamChatCompletion(messages: ChatMessage[]): {
+  mode: 'openai' | 'anthropic'
+  stream: AsyncIterable<string>
+} | null {
+  const provider = resolveActiveTextProvider()
+  if (!provider) {
+    return null
+  }
+
+  const { systemPrompts, conversation } = splitMessages(messages)
+  const chunkStream = chat({
+    adapter: provider.adapter,
+    threadId: crypto.randomUUID(),
+    systemPrompts,
+    messages: conversation,
+  })
+
+  async function* extractDeltas(): AsyncIterable<string> {
+    for await (const chunk of chunkStream) {
+      if (chunk.type === 'TEXT_MESSAGE_CONTENT' && chunk.delta) {
+        yield chunk.delta
+      }
+    }
+  }
+
+  return {
+    mode: provider.mode,
+    stream: extractDeltas(),
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { useQuery } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
 import { Link } from '@tanstack/react-router'
@@ -18,16 +18,13 @@ export function CartDrawer() {
   const updateQty = useUpdateCartItemMutation()
   const removeItem = useRemoveCartItemMutation()
 
-  useEffect(() => {
-    if (!isOpen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeCartDrawer()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen])
+  useHotkey(
+    'Escape',
+    () => {
+      closeCartDrawer()
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
 
   if (!isOpen) return null
 

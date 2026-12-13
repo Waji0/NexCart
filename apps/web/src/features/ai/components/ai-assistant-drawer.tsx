@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { useStore } from '@tanstack/react-store'
 import { Link } from '@tanstack/react-router'
 import { Send, ShoppingBag, Sparkles, X } from 'lucide-react'
+import type { AiProviderMode } from '@nexcart/ai'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Button, Input } from '@nexcart/ui'
 import {
@@ -13,7 +14,7 @@ import {
 } from '../../../stores/ai-store'
 import { addToast } from '../../../stores/ui-store'
 import { useAddToCartMutation } from '../../cart/queries'
-import { chatWithAssistantFn } from '../server'
+import { MarkdownContent } from '../../catalog/components/markdown-content'
 import type { AiProductCard } from '../types'
 
 interface UiMessage {
@@ -21,7 +22,7 @@ interface UiMessage {
   role: 'user' | 'assistant'
   content: string
   products?: AiProductCard[]
-  mode?: 'openai' | 'local'
+  mode?: AiProviderMode
 }
 
 const STARTER_PROMPTS = [
@@ -30,12 +31,20 @@ const STARTER_PROMPTS = [
   'What is your shipping and return policy?',
 ]
 
+function modeLabel(mode: AiProviderMode): string {
+  if (mode === 'openai') return 'TanStack AI · OpenAI'
+  if (mode === 'anthropic') return 'TanStack AI · Anthropic'
+  return 'TanStack AI · Local RAG'
+}
+
 export function AiAssistantDrawer() {
   const isOpen = useStore(aiStore, (state) => state.isAssistantOpen)
   const sessionId = useStore(aiStore, (state) => state.sessionId)
   const addToCart = useAddToCartMutation()
+  const abortRef = useRef<AbortController | null>(null)
 
   const [input, setInput] = useState('')
+  const [isStreaming, setIsStreaming] = useState(false)
   const [messages, setMessages] = useState<UiMessage[]>([
     {
       id: 'welcome',
@@ -45,56 +54,128 @@ export function AiAssistantDrawer() {
     },
   ])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        toggleAiAssistant()
-      } else if (event.key === 'Escape' && aiStore.state.isAssistantOpen) {
-        closeAiAssistant()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  const chatMutation = useMutation({
-    mutationFn: (message: string) =>
-      chatWithAssistantFn({ data: { message, sessionId } }),
-    onSuccess: (res) => {
-      if (res.sessionId && res.sessionId !== 'ephemeral') {
-        setAiSessionId(res.sessionId)
-      }
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai-${Date.now()}`,
-          role: 'assistant',
-          content: res.answer,
-          products: res.recommendedProducts,
-          mode: res.mode,
-        },
-      ])
+  useHotkey(
+    'Alt+K',
+    (event) => {
+      event.preventDefault()
+      toggleAiAssistant()
     },
-    onError: (err) => {
-      addToast({
-        title: 'AI Assistant unavailable',
-        description:
-          err instanceof Error ? err.message : 'Please try again shortly.',
-        variant: 'destructive',
-      })
-    },
-  })
+    { ignoreInputs: false },
+  )
 
-  function sendPrompt(text: string) {
+  useHotkey(
+    'Escape',
+    () => {
+      closeAiAssistant()
+    },
+    { enabled: isOpen, ignoreInputs: false },
+  )
+
+  async function sendPrompt(text: string) {
     const clean = text.trim()
-    if (!clean || chatMutation.isPending) return
+    if (!clean || isStreaming) return
+
+    const userMsgId = `user-${Date.now()}`
+    const aiMsgId = `ai-${Date.now() + 1}`
+
     setMessages((prev) => [
       ...prev,
-      { id: `user-${Date.now()}`, role: 'user', content: clean },
+      { id: userMsgId, role: 'user', content: clean },
+      { id: aiMsgId, role: 'assistant', content: '' },
     ])
     setInput('')
-    chatMutation.mutate(clean)
+    setIsStreaming(true)
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    try {
+      const response = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: clean, sessionId }),
+        signal: controller.signal,
+      })
+
+      if (!response.ok || !response.body) {
+        const errPayload = (await response.json().catch(() => null)) as {
+          error?: string
+        } | null
+        throw new Error(errPayload?.error ?? 'AI Assistant unavailable.')
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+
+        for (const rawEvent of events) {
+          const lines = rawEvent.split('\n')
+          let eventType = 'message'
+          let dataStr = ''
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              eventType = line.slice(6).trim()
+            } else if (line.startsWith('data:')) {
+              dataStr += line.slice(5).trim()
+            }
+          }
+          if (!dataStr) continue
+
+          if (eventType === 'meta') {
+            const meta = JSON.parse(dataStr) as {
+              sessionId?: string
+              recommendedProducts?: AiProductCard[]
+              mode?: AiProviderMode
+            }
+            if (meta.sessionId && meta.sessionId !== 'ephemeral') {
+              setAiSessionId(meta.sessionId)
+            }
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? {
+                      ...m,
+                      products: meta.recommendedProducts ?? [],
+                      mode: meta.mode,
+                    }
+                  : m,
+              ),
+            )
+          } else if (eventType === 'delta') {
+            const payload = JSON.parse(dataStr) as { delta?: string }
+            if (payload.delta) {
+              const chunk = payload.delta
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === aiMsgId ? { ...m, content: m.content + chunk } : m,
+                ),
+              )
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as { name?: string }).name !== 'AbortError') {
+        setMessages((prev) => prev.filter((m) => m.id !== aiMsgId))
+        addToast({
+          title: 'AI Assistant unavailable',
+          description:
+            err instanceof Error ? err.message : 'Please try again shortly.',
+          variant: 'destructive',
+        })
+      }
+    } finally {
+      setIsStreaming(false)
+    }
   }
 
   if (!isOpen) return null
@@ -119,7 +200,7 @@ export function AiAssistantDrawer() {
             <div>
               <h2 className="text-base font-semibold">NexCart AI Assistant</h2>
               <p className="text-[11px] text-zinc-500">
-                Catalog-grounded RAG · Shortcut: Alt+K
+                Streaming TanStack AI · Shortcut: Alt+K
               </p>
             </div>
           </div>
@@ -149,10 +230,18 @@ export function AiAssistantDrawer() {
                     : 'bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100'
                 }`}
               >
-                <p>{msg.content}</p>
+                {msg.role === 'assistant' ? (
+                  msg.content ? (
+                    <MarkdownContent content={msg.content} />
+                  ) : (
+                    <span className="text-xs text-zinc-500">Thinking...</span>
+                  )
+                ) : (
+                  <p>{msg.content}</p>
+                )}
                 {msg.mode ? (
                   <Badge variant="outline" className="mt-2 text-[10px]">
-                    {msg.mode === 'openai' ? 'OpenAI RAG' : 'Local Catalog RAG'}
+                    {modeLabel(msg.mode)}
                   </Badge>
                 ) : null}
               </div>
@@ -213,10 +302,6 @@ export function AiAssistantDrawer() {
             </div>
           ))}
 
-          {chatMutation.isPending ? (
-            <p className="text-xs text-zinc-500">Searching catalog...</p>
-          ) : null}
-
           {messages.length === 1 ? (
             <div className="space-y-1.5 pt-2">
               <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
@@ -227,7 +312,7 @@ export function AiAssistantDrawer() {
                   <button
                     key={prompt}
                     type="button"
-                    onClick={() => sendPrompt(prompt)}
+                    onClick={() => void sendPrompt(prompt)}
                     className="rounded-full border border-zinc-200 px-3 py-1 text-xs text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
                   >
                     {prompt}
@@ -241,7 +326,7 @@ export function AiAssistantDrawer() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            sendPrompt(input)
+            void sendPrompt(input)
           }}
           className="flex items-center gap-2 border-t border-zinc-200 p-4 dark:border-zinc-800"
         >
@@ -249,12 +334,12 @@ export function AiAssistantDrawer() {
             placeholder="Ask about products, prices, shipping..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={chatMutation.isPending}
+            disabled={isStreaming}
           />
           <Button
             type="submit"
             size="icon"
-            disabled={!input.trim() || chatMutation.isPending}
+            disabled={!input.trim() || isStreaming}
             aria-label="Send message"
           >
             <Send className="h-4 w-4" />

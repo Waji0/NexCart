@@ -1,3 +1,5 @@
+import type { AiProviderMode } from '@nexcart/ai'
+
 export interface AiProductCard {
   id: string
   title: string
@@ -16,7 +18,7 @@ export interface AssistantChatResponse {
   answer: string
   recommendedProducts: AiProductCard[]
   suggestedFollowUps: string[]
-  mode: 'openai' | 'local'
+  mode: AiProviderMode
 }
 
 export interface AiReviewSummaryResult {
@@ -26,7 +28,7 @@ export interface AiReviewSummaryResult {
   summary: string
   pros: string[]
   cons: string[]
-  mode: 'openai' | 'local'
+  mode: AiProviderMode
 }
 
 export interface GeneratedProductCopy {
@@ -35,7 +37,7 @@ export interface GeneratedProductCopy {
   seoTitle: string
   seoDescription: string
   tags: string[]
-  mode: 'openai' | 'local'
+  mode: AiProviderMode
 }
 
 export interface AdminInsightResponse {
@@ -43,5 +45,5 @@ export interface AdminInsightResponse {
   intent: string
   columns: string[]
   rows: Array<Array<string>>
-  mode: 'openai' | 'local'
+  mode: AiProviderMode
 }

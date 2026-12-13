@@ -7,6 +7,7 @@ import {
   createRootRouteWithContext,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
+import { ReactQueryDevtoolsPanel } from '@tanstack/react-query-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import { ToastViewport } from '../components/feedback/toast-viewport'
@@ -78,6 +79,10 @@ function RootDocument({ children }: { children: ReactNode }) {
               {
                 name: 'TanStack Router',
                 render: <TanStackRouterDevtoolsPanel />,
+              },
+              {
+                name: 'TanStack Query',
+                render: <ReactQueryDevtoolsPanel />,
               },
             ]}
           />

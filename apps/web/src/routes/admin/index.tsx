@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@nexcart/ui'
+import { RevenueChart } from '../../features/admin/components/revenue-chart'
 import { adminAnalyticsQueryOptions } from '../../features/admin/queries'
 
 export const Route = createFileRoute('/admin/')({
@@ -39,10 +40,6 @@ function AdminOverviewPage() {
     )
   }
 
-  const maxDailyRevenue = Math.max(
-    1,
-    ...data.dailySeries.map((d) => d.revenueCents),
-  )
   const maxCategoryProducts = Math.max(
     1,
     ...data.categoryBreakdown.map((c) => c.productCount),
@@ -123,36 +120,7 @@ function AdminOverviewPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex h-48 items-end gap-2 pt-4">
-              {data.dailySeries.map((point) => {
-                const heightPct = Math.max(
-                  6,
-                  Math.round((point.revenueCents / maxDailyRevenue) * 100),
-                )
-                return (
-                  <div
-                    key={point.dateLabel}
-                    className="flex flex-1 flex-col items-center gap-2"
-                  >
-                    <span className="text-[10px] font-medium text-zinc-500">
-                      {point.revenueCents > 0
-                        ? formatPrice(point.revenueCents)
-                        : '$0'}
-                    </span>
-                    <div className="flex h-32 w-full items-end">
-                      <div
-                        className="w-full rounded-t-md bg-zinc-900 transition-all dark:bg-zinc-100"
-                        style={{ height: `${heightPct}%` }}
-                        title={`${point.dateLabel}: ${formatPrice(point.revenueCents)} (${point.orders} orders)`}
-                      />
-                    </div>
-                    <span className="text-[11px] text-zinc-500">
-                      {point.dateLabel}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+            <RevenueChart data={data.dailySeries} />
           </CardContent>
         </Card>
 
