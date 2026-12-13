@@ -12,7 +12,7 @@ import { aiChatMessages, aiChatSessions, orders } from '@nexcart/db/schema'
 import { retrieveRelevantCatalogProducts } from '../../../features/ai/ai-helpers.server'
 import { getOptionalUserId } from '../../../features/account/account-helpers.server'
 import { getDb } from '../../../lib/db'
-import { enforceRateLimit } from '../../../lib/rate-limit.server'
+import { enforceRateLimitAsync } from '../../../lib/rate-limit.server'
 
 function sseEvent(event: string, payload: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
@@ -23,7 +23,7 @@ export const Route = createFileRoute('/api/ai/chat')({
     handlers: {
       POST: async ({ request }) => {
         try {
-          enforceRateLimit({
+          await enforceRateLimitAsync({
             namespace: 'ai-assistant',
             limit: 20,
             windowMs: 60_000,

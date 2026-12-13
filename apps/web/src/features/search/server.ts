@@ -11,7 +11,8 @@ import {
   searchEvents,
 } from '@nexcart/db/schema'
 import { getDb } from '../../lib/db'
-import { enforceRateLimit } from '../../lib/rate-limit.server'
+import { enforceRateLimitAsync } from '../../lib/rate-limit.server'
+import { getCachedJson, setCachedJson } from '../../lib/redis.server'
 import { getOptionalUserId } from '../account/account-helpers.server'
 import type {
   ProductListItem,
@@ -118,7 +119,7 @@ function scoreProductMatch(
 export const searchProductsFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => searchInputSchema.parse(raw))
   .handler(async ({ data }): Promise<SearchResponse> => {
-    enforceRateLimit({
+    await enforceRateLimitAsync({
       namespace: 'search',
       limit: 60,
       windowMs: 60_000,
@@ -132,14 +133,55 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
       .map((t) => t.trim())
       .filter(Boolean)
 
-    const [allActiveProducts, categoryRows] = await Promise.all([
-      db.select().from(products).where(eq(products.status, 'active')),
+    const likePattern = query ? `%${query}%` : null
+    const ftsCondition = query
+      ? sql`(
+          to_tsvector(
+            'english',
+            coalesce(${products.title}, '') || ' ' ||
+            coalesce(${products.brand}, '') || ' ' ||
+            coalesce(${products.shortDescription}, '') || ' ' ||
+            coalesce(${products.descriptionMarkdown}, '')
+          ) @@ websearch_to_tsquery('english', ${query})
+          OR ${products.title} ILIKE ${likePattern}
+          OR coalesce(${products.brand}, '') ILIKE ${likePattern}
+          OR coalesce(${products.shortDescription}, '') ILIKE ${likePattern}
+          OR array_to_string(${products.tags}, ' ') ILIKE ${likePattern}
+        )`
+      : null
+
+    const [matchedProductRows, categoryRows] = await Promise.all([
+      db
+        .select({
+          product: products,
+          ftsRank: query
+            ? sql<number>`ts_rank(
+                to_tsvector(
+                  'english',
+                  coalesce(${products.title}, '') || ' ' ||
+                  coalesce(${products.brand}, '') || ' ' ||
+                  coalesce(${products.shortDescription}, '') || ' ' ||
+                  coalesce(${products.descriptionMarkdown}, '')
+                ),
+                websearch_to_tsquery('english', ${query})
+              )::float`
+            : sql<number>`0`,
+        })
+        .from(products)
+        .where(
+          ftsCondition
+            ? and(eq(products.status, 'active'), ftsCondition)
+            : eq(products.status, 'active'),
+        ),
       db.select().from(categories).orderBy(asc(categories.sortOrder)),
     ])
 
-    const scored = allActiveProducts
-      .map((p) => ({ product: p, score: scoreProductMatch(p, tokens) }))
-      .filter((entry) => entry.score > 0)
+    const scored = matchedProductRows
+      .map(({ product: p, ftsRank }) => ({
+        product: p,
+        score: scoreProductMatch(p, tokens) + Number(ftsRank || 0) * 10,
+      }))
+      .filter((entry) => (tokens.length === 0 ? true : entry.score > 0))
 
     const productIds = scored.map((s) => s.product.id)
 
@@ -440,7 +482,7 @@ export const searchProductsFn = createServerFn({ method: 'GET' })
 export const getSearchSuggestionsFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => suggestionsInputSchema.parse(raw))
   .handler(async ({ data }): Promise<SearchSuggestionsResponse> => {
-    enforceRateLimit({
+    await enforceRateLimitAsync({
       namespace: 'search-suggestions',
       limit: 90,
       windowMs: 60_000,
@@ -452,14 +494,34 @@ export const getSearchSuggestionsFn = createServerFn({ method: 'GET' })
     }
 
     const tokens = q.split(/\s+/).filter(Boolean)
+    const likePattern = `%${q}%`
     const db = getDb()
 
-    const [allProducts, allCategories] = await Promise.all([
-      db.select().from(products).where(eq(products.status, 'active')),
+    const [candidateProducts, allCategories] = await Promise.all([
+      db
+        .select()
+        .from(products)
+        .where(
+          and(
+            eq(products.status, 'active'),
+            sql`(
+              to_tsvector(
+                'english',
+                coalesce(${products.title}, '') || ' ' ||
+                coalesce(${products.brand}, '') || ' ' ||
+                coalesce(${products.shortDescription}, '')
+              ) @@ websearch_to_tsquery('english', ${q})
+              OR ${products.title} ILIKE ${likePattern}
+              OR coalesce(${products.brand}, '') ILIKE ${likePattern}
+              OR array_to_string(${products.tags}, ' ') ILIKE ${likePattern}
+            )`,
+          ),
+        )
+        .limit(12),
       db.select().from(categories).orderBy(asc(categories.sortOrder)),
     ])
 
-    const matchedProducts = allProducts
+    const matchedProducts = candidateProducts
       .map((p) => ({ product: p, score: scoreProductMatch(p, tokens) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
@@ -508,6 +570,12 @@ export const getSearchSuggestionsFn = createServerFn({ method: 'GET' })
 
 export const getPopularSearchesFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<string[]> => {
+    const cacheKey = 'cache:search:popular'
+    const cached = await getCachedJson<string[]>(cacheKey)
+    if (cached && cached.length > 0) {
+      return cached
+    }
+
     try {
       const db = getDb()
       const rows = await db
@@ -521,7 +589,9 @@ export const getPopularSearchesFn = createServerFn({ method: 'GET' }).handler(
         .limit(5)
 
       if (rows.length > 0) {
-        return rows.map((r) => r.query)
+        const terms = rows.map((r) => r.query)
+        await setCachedJson(cacheKey, terms, 60)
+        return terms
       }
     } catch {
       // fall through to curated defaults

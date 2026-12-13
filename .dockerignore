@@ -1,0 +1,10 @@
+node_modules
+.turbo
+.git
+.env
+.env.local
+apps/web/.output
+apps/web/.vinxi
+apps/web/test-results
+apps/web/playwright-report
+*.log

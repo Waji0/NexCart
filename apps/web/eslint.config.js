@@ -15,6 +15,14 @@ export default [
     },
   },
   {
-    ignores: ['eslint.config.js', 'src/routeTree.gen.ts', '.output/**', '.nitro/**'],
+    ignores: [
+      'eslint.config.js',
+      'vitest.config.ts',
+      'playwright.config.ts',
+      'e2e/**',
+      'src/routeTree.gen.ts',
+      '.output/**',
+      '.nitro/**',
+    ],
   },
 ]

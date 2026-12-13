@@ -11,6 +11,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
+    "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "generate-routes": "pnpm --filter @nexcart/web generate-routes",
@@ -27,6 +28,7 @@
     "eslint": "^9.20.0",
     "prettier": "^3.8.1",
     "turbo": "^2.5.4",
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "vitest": "^5.1.2"
   }
 }

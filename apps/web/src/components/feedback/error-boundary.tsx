@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ErrorComponentProps } from '@tanstack/react-router'
 import { Link, useRouter } from '@tanstack/react-router'
 import { AlertTriangle } from 'lucide-react'
@@ -10,9 +11,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@nexcart/ui'
+import { reportError } from '../../lib/observability'
 
 export function DefaultErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
+
+  useEffect(() => {
+    reportError(error, { boundary: 'DefaultErrorComponent' })
+  }, [error])
 
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 items-center justify-center px-4 py-16">

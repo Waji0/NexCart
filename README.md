@@ -71,6 +71,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm build` | Build all packages and apps |
 | `pnpm typecheck` | Run TypeScript typechecking across the monorepo |
 | `pnpm lint` | Run ESLint across the monorepo |
+| `pnpm test` | Run Vitest unit tests across workspace packages |
+| `pnpm --filter @nexcart/web test:e2e` | Run Playwright end-to-end smoke tests |
 | `pnpm format` | Format code with Prettier |
 | `pnpm generate-routes` | Regenerate TanStack Router `routeTree.gen.ts` |
 | `pnpm db:generate` | Generate Drizzle SQL migrations |
@@ -81,12 +83,12 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Phased Delivery Roadmap
 
-- **Phase 0:** Architecture, Monorepo, Drizzle Schema, Docker Setup *(Current)*
-- **Phase 1:** Design System (ShadCN/Radix), Theme, Better Auth & RBAC
-- **Phase 2:** Product Catalog MVP, Variants, SEO, Markdown
-- **Phase 3:** Cart, Checkout, Stripe Payments & Webhooks, Resend Emails
-- **Phase 4:** User Accounts, Address Book, Order History, Wishlist, Reviews
-- **Phase 5:** Faceted Search, TanStack Pacer & Highlight, Virtualization
-- **Phase 6:** Admin Dashboard (TanStack Table, Charts, Hotkeys, Audit Logs)
-- **Phase 7:** AI Shopping Assistant, RAG Product Q&A, Semantic Search, AI Admin Insights
-- **Phase 8:** Production Hardening (Vitest, Playwright E2E, Sentry, CI/CD, Docker)
+- **Phase 0:** Architecture, Monorepo, Drizzle Schema, Docker Setup *(Done)*
+- **Phase 1:** Design System (ShadCN/Radix), Theme, Better Auth & RBAC *(Done)*
+- **Phase 2:** Product Catalog MVP, Variants, SEO, Markdown *(Done)*
+- **Phase 3:** Cart, Checkout, Stripe Payments & Webhooks, Resend Emails *(Done)*
+- **Phase 4:** User Accounts, Address Book, Order History, Wishlist, Reviews *(Done)*
+- **Phase 5:** Faceted Search, TanStack Pacer & Highlight, Virtualization *(Done)*
+- **Phase 6:** Admin Dashboard (TanStack Table, Charts, Hotkeys, Audit Logs) *(Done)*
+- **Phase 7:** AI Shopping Assistant (TanStack AI Streaming), RAG, Semantic Search, AI Admin Insights *(Done)*
+- **Phase 8:** Production Hardening (Redis Rate Limiting & Caching, Postgres FTS, R2 Presigned Uploads, Vitest, Playwright E2E, Health/Sitemap/JSON-LD, Dockerfile & CI) *(Done)*
