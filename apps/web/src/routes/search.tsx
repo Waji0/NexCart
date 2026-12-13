@@ -3,9 +3,10 @@ import { useDebouncedCallback } from '@tanstack/react-pacer'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { LayoutGrid, List, Search, X } from 'lucide-react'
+import { LayoutGrid, List, Search, Sparkles, X } from 'lucide-react'
 import { z } from 'zod'
 import { Badge, Button, Input } from '@nexcart/ui'
+import { semanticSearchFn } from '../features/ai/server'
 import { ProductCard } from '../features/catalog/components/product-card'
 import { ProductGridSkeleton } from '../features/catalog/components/product-grid-skeleton'
 import { FilterSidebar } from '../features/search/components/filter-sidebar'
@@ -92,6 +93,13 @@ function SearchPage() {
   const navigate = useNavigate({ from: '/search' })
   const viewMode = useStore(catalogStore, (state) => state.viewMode)
   const [queryInput, setQueryInput] = useState(search.q ?? '')
+  const [semanticMode, setSemanticMode] = useState(false)
+
+  const { data: semanticResults } = useQuery({
+    queryKey: ['ai', 'semantic-search', search.q] as const,
+    queryFn: () => semanticSearchFn({ data: { query: search.q ?? '', limit: 12 } }),
+    enabled: semanticMode && Boolean(search.q && search.q.trim().length >= 2),
+  })
 
   useEffect(() => {
     setQueryInput(search.q ?? '')
@@ -234,20 +242,32 @@ function SearchPage() {
           </p>
         </div>
 
-        <div className="relative w-full max-w-md">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <Input
-            type="search"
-            aria-label="Search query"
-            placeholder="Search by product, brand, or tag..."
-            value={queryInput}
-            onChange={(e) => {
-              const next = e.target.value
-              setQueryInput(next)
-              debouncedQueryUpdate(next)
-            }}
-            className="pl-9"
-          />
+        <div className="flex w-full max-w-lg items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Input
+              type="search"
+              aria-label="Search query"
+              placeholder="Search by product, brand, or meaning..."
+              value={queryInput}
+              onChange={(e) => {
+                const next = e.target.value
+                setQueryInput(next)
+                debouncedQueryUpdate(next)
+              }}
+              className="pl-9"
+            />
+          </div>
+          <Button
+            type="button"
+            variant={semanticMode ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setSemanticMode((prev) => !prev)}
+            className="shrink-0 gap-1.5"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            AI Semantic
+          </Button>
         </div>
       </div>
 
@@ -332,6 +352,42 @@ function SearchPage() {
               </div>
             </div>
           </div>
+
+          {semanticMode && semanticResults && semanticResults.products.length > 0 ? (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
+              <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                Semantic AI Matches ({semanticResults.mode})
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {semanticResults.products.map((p) => (
+                  <ProductCard
+                    key={p.id}
+                    product={{
+                      id: p.id,
+                      title: p.title,
+                      slug: p.slug,
+                      shortDescription: p.shortDescription,
+                      brand: p.brand,
+                      badge: null,
+                      basePriceCents: p.basePriceCents,
+                      compareAtPriceCents: null,
+                      currency: p.currency,
+                      isFeatured: false,
+                      primaryImageUrl: p.imageUrl,
+                      primaryImageAlt: p.title,
+                      category: null,
+                      stockStatus: p.inStock ? 'in_stock' : 'out_of_stock',
+                      totalStock: p.inStock ? 10 : 0,
+                      averageRating: null,
+                      reviewCount: 0,
+                    }}
+                    highlightQuery={search.q}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {results.items.length === 0 ? (
             <div className="rounded-xl border border-dashed border-zinc-300 p-12 text-center dark:border-zinc-700">

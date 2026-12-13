@@ -9,6 +9,7 @@ import {
   Moon,
   Search,
   ShoppingCart,
+  Sparkles,
   Store,
   Tag,
   Users,
@@ -90,6 +91,13 @@ export function AdminCommandPalette() {
         category: 'Admin',
         icon: Users,
         action: () => void navigate({ to: '/admin/customers' }),
+      },
+      {
+        id: 'ai-studio',
+        label: 'Open AI Studio & Insights',
+        category: 'Admin',
+        icon: Sparkles,
+        action: () => void navigate({ to: '/admin/ai' }),
       },
       {
         id: 'audit',

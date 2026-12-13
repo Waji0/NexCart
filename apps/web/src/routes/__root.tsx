@@ -12,6 +12,7 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import { ToastViewport } from '../components/feedback/toast-viewport'
 import { SiteFooter } from '../components/layout/site-footer'
 import { SiteHeader } from '../components/layout/site-header'
+import { AiAssistantDrawer } from '../features/ai/components/ai-assistant-drawer'
 import { CartDrawer } from '../features/cart/components/cart-drawer'
 import appCss from '../styles.css?url'
 
@@ -67,6 +68,7 @@ function RootDocument({ children }: { children: ReactNode }) {
           <main className="flex flex-1 flex-col">{children}</main>
           <SiteFooter />
           <CartDrawer />
+          <AiAssistantDrawer />
           <ToastViewport />
           <TanStackDevtools
             config={{

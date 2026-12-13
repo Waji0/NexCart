@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Tag,
   Users,
 } from 'lucide-react'
@@ -33,6 +34,7 @@ const adminNavItems = [
   { to: '/admin/coupons', label: 'Coupons', icon: Tag, exact: false },
   { to: '/admin/reviews', label: 'Reviews', icon: MessageSquare, exact: false },
   { to: '/admin/customers', label: 'Customers', icon: Users, exact: false },
+  { to: '/admin/ai', label: 'AI Studio', icon: Sparkles, exact: false },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: Activity, exact: false },
 ] as const
 

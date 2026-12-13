@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Menu, Shield, ShoppingBag, User, X } from 'lucide-react'
+import { Menu, Shield, ShoppingBag, Sparkles, User, X } from 'lucide-react'
 import { isAdminRole } from '@nexcart/core/roles'
 import { Button } from '@nexcart/ui'
 import { cartQueryOptions } from '../../features/cart/queries'
 import { HeaderSearch } from '../../features/search/components/header-search'
 import { signOut, useSession } from '../../lib/auth-client'
+import { openAiAssistant } from '../../stores/ai-store'
 import { openCartDrawer } from '../../stores/cart-store'
 import { addToast, setMobileNavOpen, uiStore } from '../../stores/ui-store'
 import { ThemeToggle } from '../theme/theme-toggle'
@@ -68,6 +69,18 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-2">
           <HeaderSearch />
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openAiAssistant}
+            className="hidden gap-1.5 sm:inline-flex"
+            aria-label="Open NexCart AI Assistant"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            Ask AI
+          </Button>
 
           <Button
             type="button"

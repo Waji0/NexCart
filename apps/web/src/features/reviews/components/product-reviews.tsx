@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CheckCircle2, Star } from 'lucide-react'
+import { CheckCircle2, Sparkles, Star } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -18,6 +18,7 @@ import {
 } from '@nexcart/ui'
 import { useSession } from '../../../lib/auth-client'
 import { addToast } from '../../../stores/ui-store'
+import { getAiReviewSummaryFn } from '../../ai/server'
 import { getProductReviewsFn, submitReviewFn } from '../server'
 
 export function ProductReviewsSection({ productId }: { productId: string }) {
@@ -29,6 +30,11 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
   const { data } = useQuery({
     queryKey,
     queryFn: () => getProductReviewsFn({ data: { productId } }),
+  })
+  const { data: aiSummary } = useQuery({
+    queryKey: ['reviews', 'ai-summary', productId] as const,
+    queryFn: () => getAiReviewSummaryFn({ data: { productId } }),
+    enabled: Boolean(data?.approvedCount && data.approvedCount > 0),
   })
 
   const form = useForm({
@@ -85,6 +91,18 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
+          {aiSummary?.hasEnoughReviews ? (
+            <Card className="border-amber-200/80 bg-amber-50/40 p-5 dark:border-amber-900/40 dark:bg-amber-950/20">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="h-4 w-4 text-amber-500" />
+                Customers say (AI Summary)
+              </div>
+              <p className="mt-2 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
+                {aiSummary.summary}
+              </p>
+            </Card>
+          ) : null}
+
           {reviewsList.length === 0 ? (
             <Card className="p-8 text-center text-sm text-zinc-500">
               No reviews yet.
