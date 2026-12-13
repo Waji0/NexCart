@@ -18,6 +18,15 @@ export interface OrderConfirmationEmailInput {
   }>
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -33,7 +42,7 @@ export function renderOrderConfirmationHtml(
       (item) => `
       <tr>
         <td style="padding:8px 0;border-bottom:1px solid #e4e4e7;">
-          <strong>${item.productTitle}</strong>${item.variantTitle ? `<br/><span style="color:#71717a;font-size:12px;">${item.variantTitle}</span>` : ''}
+          <strong>${escapeHtml(item.productTitle)}</strong>${item.variantTitle ? `<br/><span style="color:#71717a;font-size:12px;">${escapeHtml(item.variantTitle)}</span>` : ''}
         </td>
         <td style="padding:8px 0;border-bottom:1px solid #e4e4e7;text-align:center;">${item.quantity}</td>
         <td style="padding:8px 0;border-bottom:1px solid #e4e4e7;text-align:right;">${formatMoney(item.totalPriceCents, input.currency)}</td>
@@ -41,10 +50,13 @@ export function renderOrderConfirmationHtml(
     )
     .join('')
 
+  const safeName = escapeHtml(input.customerName)
+  const safeOrderNumber = escapeHtml(input.orderNumber)
+
   return `
   <div style="font-family:system-ui,-apple-system,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#18181b;">
-    <h1 style="font-size:22px;margin:0 0 8px;">Thanks for your order, ${input.customerName}!</h1>
-    <p style="color:#52525b;margin:0 0 20px;">Order <strong>${input.orderNumber}</strong> has been confirmed.</p>
+    <h1 style="font-size:22px;margin:0 0 8px;">Thanks for your order, ${safeName}!</h1>
+    <p style="color:#52525b;margin:0 0 20px;">Order <strong>${safeOrderNumber}</strong> has been confirmed.</p>
     <table style="width:100%;border-collapse:collapse;font-size:14px;">
       <thead>
         <tr>

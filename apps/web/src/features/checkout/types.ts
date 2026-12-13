@@ -32,6 +32,7 @@ export interface CheckoutAddress {
 export interface CreateCheckoutResult {
   orderId: string
   orderNumber: string
+  accessToken: string
   checkoutUrl: string | null
   mode: 'stripe' | 'test'
 }

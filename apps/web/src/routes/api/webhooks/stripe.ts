@@ -1,12 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type Stripe from 'stripe'
-import { eq } from '@nexcart/db'
+import { eq, sql } from '@nexcart/db'
 import {
   cartItems,
+  couponRedemptions,
+  coupons,
+  inventoryRecords,
   orderEvents,
   orderItems,
   orders,
   payments,
+  refunds,
 } from '@nexcart/db/schema'
 import { sendOrderConfirmationEmail } from '@nexcart/email'
 import { getDb } from '../../../lib/db'
@@ -86,6 +90,39 @@ export const Route = createFileRoute('/api/webhooks/stripe')({
                 })
                 .where(eq(payments.orderId, orderId))
 
+              const items = await tx
+                .select()
+                .from(orderItems)
+                .where(eq(orderItems.orderId, orderId))
+
+              const sortedItems = items
+                .filter((i): i is typeof i & { variantId: string } =>
+                  Boolean(i.variantId),
+                )
+                .sort((a, b) => a.variantId.localeCompare(b.variantId))
+
+              for (const item of sortedItems) {
+                const [inv] = await tx
+                  .select()
+                  .from(inventoryRecords)
+                  .where(eq(inventoryRecords.variantId, item.variantId))
+                  .for('update')
+                  .limit(1)
+
+                if (inv && !inv.allowBackorder) {
+                  await tx
+                    .update(inventoryRecords)
+                    .set({
+                      quantityReserved: Math.max(
+                        0,
+                        inv.quantityReserved - item.quantity,
+                      ),
+                      updatedAt: new Date(),
+                    })
+                    .where(eq(inventoryRecords.id, inv.id))
+                }
+              }
+
               await tx.insert(orderEvents).values({
                 orderId,
                 status: 'paid',
@@ -129,6 +166,94 @@ export const Route = createFileRoute('/api/webhooks/stripe')({
               })
             }
           }
+        } else if (event.type === 'checkout.session.expired') {
+          const session = event.data.object
+          const orderId = session.metadata?.orderId
+
+          if (orderId) {
+            await db.transaction(async (tx) => {
+              const [order] = await tx
+                .select()
+                .from(orders)
+                .where(eq(orders.id, orderId))
+                .for('update')
+                .limit(1)
+
+              if (!order || order.status !== 'pending') {
+                return
+              }
+
+              const items = await tx
+                .select()
+                .from(orderItems)
+                .where(eq(orderItems.orderId, orderId))
+
+              const sortedItems = items
+                .filter((i): i is typeof i & { variantId: string } =>
+                  Boolean(i.variantId),
+                )
+                .sort((a, b) => a.variantId.localeCompare(b.variantId))
+
+              for (const item of sortedItems) {
+                const [inv] = await tx
+                  .select()
+                  .from(inventoryRecords)
+                  .where(eq(inventoryRecords.variantId, item.variantId))
+                  .for('update')
+                  .limit(1)
+
+                if (inv && !inv.allowBackorder) {
+                  await tx
+                    .update(inventoryRecords)
+                    .set({
+                      quantityAvailable: inv.quantityAvailable + item.quantity,
+                      quantityReserved: Math.max(
+                        0,
+                        inv.quantityReserved - item.quantity,
+                      ),
+                      updatedAt: new Date(),
+                    })
+                    .where(eq(inventoryRecords.id, inv.id))
+                }
+              }
+
+              const redemptions = await tx
+                .select()
+                .from(couponRedemptions)
+                .where(eq(couponRedemptions.orderId, orderId))
+
+              for (const redemption of redemptions) {
+                await tx
+                  .update(coupons)
+                  .set({
+                    redemptionCount: sql`GREATEST(0, ${coupons.redemptionCount} - 1)`,
+                  })
+                  .where(eq(coupons.id, redemption.couponId))
+              }
+
+              if (redemptions.length > 0) {
+                await tx
+                  .delete(couponRedemptions)
+                  .where(eq(couponRedemptions.orderId, orderId))
+              }
+
+              await tx
+                .update(orders)
+                .set({ status: 'cancelled', updatedAt: new Date() })
+                .where(eq(orders.id, orderId))
+
+              await tx
+                .update(payments)
+                .set({ status: 'failed', updatedAt: new Date() })
+                .where(eq(payments.orderId, orderId))
+
+              await tx.insert(orderEvents).values({
+                orderId,
+                status: 'cancelled',
+                note: `Stripe Checkout session ${session.id} expired; reserved inventory released.`,
+              })
+            })
+          }
         } else if (event.type === 'payment_intent.payment_failed') {
           const intent = event.data.object
           const [payment] = await db
@@ -162,18 +287,31 @@ export const Route = createFileRoute('/api/webhooks/stripe')({
               .limit(1)
 
             if (payment) {
-              await db
-                .update(payments)
-                .set({ status: 'refunded', updatedAt: new Date() })
-                .where(eq(payments.id, payment.id))
-              await db
-                .update(orders)
-                .set({ status: 'refunded', updatedAt: new Date() })
-                .where(eq(orders.id, payment.orderId))
-              await db.insert(orderEvents).values({
-                orderId: payment.orderId,
-                status: 'refunded',
-                note: `Stripe charge ${charge.id} refunded.`,
+              await db.transaction(async (tx) => {
+                await tx
+                  .insert(refunds)
+                  .values({
+                    paymentId: payment.id,
+                    providerRefundId: charge.id,
+                    amountCents: charge.amount_refunded,
+                    reason:
+                      charge.refunds?.data[0]?.reason ?? 'stripe_refund',
+                  })
+                  .onConflictDoNothing({ target: refunds.providerRefundId })
+
+                await tx
+                  .update(payments)
+                  .set({ status: 'refunded', updatedAt: new Date() })
+                  .where(eq(payments.id, payment.id))
+                await tx
+                  .update(orders)
+                  .set({ status: 'refunded', updatedAt: new Date() })
+                  .where(eq(orders.id, payment.orderId))
+                await tx.insert(orderEvents).values({
+                  orderId: payment.orderId,
+                  status: 'refunded',
+                  note: `Stripe charge ${charge.id} refunded.`,
+                })
               })
             }
           }

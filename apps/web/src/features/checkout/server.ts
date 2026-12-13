@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { z } from 'zod'
+import { isAdminRole } from '@nexcart/core/roles'
 import { and, asc, eq, sql } from '@nexcart/db'
 import {
   cartItems,
@@ -24,6 +25,10 @@ import {
   hydrateCartById,
   resolveCartId,
 } from '../cart/cart-helpers.server'
+import {
+  createOrderAccessToken,
+  verifyOrderAccessToken,
+} from './order-token.server'
 import type {
   CouponValidationResult,
   CreateCheckoutResult,
@@ -54,6 +59,7 @@ const createCheckoutSchema = z.object({
 
 const orderNumberSchema = z.object({
   orderNumber: z.string().min(1),
+  token: z.string().optional(),
 })
 
 function generateOrderNumber(): string {
@@ -280,11 +286,16 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
     const isStripeMode = stripe !== null
 
     const createdOrder = await db.transaction(async (tx) => {
-      for (const item of cart.items) {
+      const sortedItems = [...cart.items].sort((a, b) =>
+        a.variantId.localeCompare(b.variantId),
+      )
+
+      for (const item of sortedItems) {
         const [inv] = await tx
           .select()
           .from(inventoryRecords)
           .where(eq(inventoryRecords.variantId, item.variantId))
+          .for('update')
           .limit(1)
 
         const available = inv?.quantityAvailable ?? 0
@@ -301,6 +312,9 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
             .update(inventoryRecords)
             .set({
               quantityAvailable: Math.max(0, available - item.quantity),
+              quantityReserved: isStripeMode
+                ? inv.quantityReserved + item.quantity
+                : inv.quantityReserved,
               updatedAt: new Date(),
             })
             .where(eq(inventoryRecords.id, inv.id))
@@ -382,6 +396,11 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
       return order
     })
 
+    const accessToken = createOrderAccessToken(
+      createdOrder.orderNumber,
+      createdOrder.id,
+    )
+
     if (!isStripeMode) {
       await sendOrderConfirmationEmail({
         to: data.email,
@@ -404,17 +423,32 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
       return {
         orderId: createdOrder.id,
         orderNumber: createdOrder.orderNumber,
+        accessToken,
         checkoutUrl: null,
         mode: 'test',
       }
     }
 
     const appUrl = process.env.APP_URL ?? 'http://localhost:3000'
+    let stripeCouponId: string | undefined
+    if (discountCents > 0) {
+      const normalizedCoupon = data.couponCode?.trim().toUpperCase()
+      const stripeCoupon = await stripe.coupons.create({
+        amount_off: discountCents,
+        currency: cart.currency.toLowerCase(),
+        duration: 'once',
+        name: normalizedCoupon ? `Coupon ${normalizedCoupon}` : 'Order Discount',
+      })
+      stripeCouponId = stripeCoupon.id
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       customer_email: data.email,
-      success_url: `${appUrl}/orders/${createdOrder.orderNumber}?session_id={CHECKOUT_SESSION_ID}`,
+      expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+      success_url: `${appUrl}/orders/${createdOrder.orderNumber}?token=${encodeURIComponent(accessToken)}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/checkout?cancelled=1`,
+      ...(stripeCouponId ? { discounts: [{ coupon: stripeCouponId }] } : {}),
       metadata: {
         orderId: createdOrder.id,
         orderNumber: createdOrder.orderNumber,
@@ -468,6 +502,7 @@ export const createCheckoutOrderFn = createServerFn({ method: 'POST' })
     return {
       orderId: createdOrder.id,
       orderNumber: createdOrder.orderNumber,
+      accessToken,
       checkoutUrl: session.url,
       mode: 'stripe',
     }
@@ -484,6 +519,32 @@ export const getOrderByNumberFn = createServerFn({ method: 'GET' })
       .limit(1)
 
     if (!order) return null
+
+    let isAuthorized = false
+    try {
+      const headers = getRequestHeaders()
+      const session = await getAuth().api.getSession({ headers })
+      if (session?.user) {
+        const role = (session.user as { role?: string }).role
+        if (order.userId === session.user.id || isAdminRole(role)) {
+          isAuthorized = true
+        }
+      }
+    } catch {
+      // Unauthenticated request — fall through to signed token verification
+    }
+
+    if (
+      !isAuthorized &&
+      data.token &&
+      verifyOrderAccessToken(order.orderNumber, order.id, data.token)
+    ) {
+      isAuthorized = true
+    }
+
+    if (!isAuthorized) {
+      return null
+    }
 
     const [items, paymentRows, eventRows, shipmentRows] = await Promise.all([
       db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Check, CheckCircle2, Package, Truck } from 'lucide-react'
+import { z } from 'zod'
 import { formatPrice } from '@nexcart/core/currency'
 import {
   Badge,
@@ -23,10 +24,17 @@ const TRACKING_STEPS = [
   { key: 'delivered', label: 'Delivered' },
 ] as const
 
+const orderSearchSchema = z.object({
+  token: z.string().optional(),
+  session_id: z.string().optional(),
+})
+
 export const Route = createFileRoute('/orders/$orderNumber')({
-  loader: async ({ params }) => {
+  validateSearch: orderSearchSchema,
+  loaderDeps: ({ search }) => ({ token: search.token }),
+  loader: async ({ params, deps }) => {
     const order = await getOrderByNumberFn({
-      data: { orderNumber: params.orderNumber },
+      data: { orderNumber: params.orderNumber, token: deps.token },
     })
     if (!order) {
       throw notFound()

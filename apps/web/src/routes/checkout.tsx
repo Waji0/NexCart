@@ -174,6 +174,7 @@ function CheckoutPage() {
         await navigate({
           to: '/orders/$orderNumber',
           params: { orderNumber: result.orderNumber },
+          search: { token: result.accessToken },
         })
       } catch (error) {
         setSubmitError(
