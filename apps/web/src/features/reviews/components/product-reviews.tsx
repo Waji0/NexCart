@@ -1,8 +1,18 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CheckCircle2, Sparkles, Star } from 'lucide-react'
+import {
+  Camera,
+  CheckCircle2,
+  Plus,
+  Sparkles,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -25,6 +35,19 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
   const { data: sessionData } = useSession()
   const queryClient = useQueryClient()
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [photosOnly, setPhotosOnly] = useState(false)
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [uploadedUrls, setUploadedUrls] = useState<string[]>([])
+  const [photoUrlInput, setPhotoUrlInput] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+
+  useHotkey(
+    'Escape',
+    () => {
+      setLightboxUrl(null)
+    },
+    { enabled: Boolean(lightboxUrl), ignoreInputs: false },
+  )
 
   const queryKey = ['reviews', productId] as const
   const { data } = useQuery({
@@ -52,9 +75,12 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
             rating: value.rating,
             title: value.title,
             body: value.body,
+            imageUrls: uploadedUrls,
           },
         })
         form.reset()
+        setUploadedUrls([])
+        setPhotoUrlInput('')
         await queryClient.invalidateQueries({ queryKey })
         addToast({
           title: 'Review submitted',
@@ -70,6 +96,54 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
   })
 
   const reviewsList = data?.reviews ?? []
+  const withPhotosCount = reviewsList.filter((r) => r.images.length > 0).length
+  const filteredReviews = photosOnly
+    ? reviewsList.filter((r) => r.images.length > 0)
+    : reviewsList
+
+  async function handleFileUpload(file: File | undefined) {
+    if (!file || uploadedUrls.length >= 4) return
+    setIsUploading(true)
+    setErrorMsg(null)
+    try {
+      const res = await fetch('/api/uploads/presign', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          folder: 'reviews',
+          contentType: file.type,
+          sizeBytes: file.size,
+        }),
+      })
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string
+        } | null
+        throw new Error(
+          err?.error ?? 'Direct upload unavailable — paste an image URL instead.',
+        )
+      }
+      const { uploadUrl, publicUrl } = (await res.json()) as {
+        uploadUrl: string
+        publicUrl: string
+      }
+      const putRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'content-type': file.type },
+        body: file,
+      })
+      if (!putRes.ok) {
+        throw new Error('Failed to upload image to storage.')
+      }
+      setUploadedUrls((prev) => [...prev, publicUrl].slice(0, 4))
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to upload photo.',
+      )
+    } finally {
+      setIsUploading(false)
+    }
+  }
 
   return (
     <section aria-labelledby="reviews-heading" className="space-y-8">
@@ -87,6 +161,19 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
               : 'Be the first to review this product.'}
           </p>
         </div>
+
+        {withPhotosCount > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={photosOnly ? 'default' : 'outline'}
+            onClick={() => setPhotosOnly((prev) => !prev)}
+            className="gap-1.5"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            With Photos ({withPhotosCount})
+          </Button>
+        ) : null}
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
@@ -100,15 +187,40 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
               <p className="mt-2 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
                 {aiSummary.summary}
               </p>
+
+              {aiSummary.pros.length > 0 || aiSummary.cons.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {aiSummary.pros.map((pro, idx) => (
+                    <Badge
+                      key={`pro-${idx}`}
+                      variant="success"
+                      className="gap-1 font-normal"
+                    >
+                      <ThumbsUp className="h-3 w-3" />
+                      {pro}
+                    </Badge>
+                  ))}
+                  {aiSummary.cons.map((con, idx) => (
+                    <Badge
+                      key={`con-${idx}`}
+                      variant="secondary"
+                      className="gap-1 font-normal"
+                    >
+                      <ThumbsDown className="h-3 w-3" />
+                      {con}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
             </Card>
           ) : null}
 
-          {reviewsList.length === 0 ? (
+          {filteredReviews.length === 0 ? (
             <Card className="p-8 text-center text-sm text-zinc-500">
-              No reviews yet.
+              {photosOnly ? 'No photo reviews yet.' : 'No reviews yet.'}
             </Card>
           ) : (
-            reviewsList.map((review) => (
+            filteredReviews.map((review) => (
               <Card key={review.id} className="p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -151,6 +263,25 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
                 <p className="mt-1.5 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
                   {review.body}
                 </p>
+
+                {review.images.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {review.images.map((img) => (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => setLightboxUrl(img.url)}
+                        className="h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 transition-opacity hover:opacity-85 dark:border-zinc-800"
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.altText ?? 'Customer photo'}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </Card>
             ))
           )}
@@ -245,6 +376,74 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
                   )}
                 </form.Field>
 
+                <div className="space-y-2">
+                  <Label>Photos (optional, up to 4)</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-900">
+                      <Camera className="h-3.5 w-3.5" />
+                      {isUploading ? 'Uploading...' : 'Upload Photo'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        disabled={isUploading || uploadedUrls.length >= 4}
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleFileUpload(e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <Input
+                      type="url"
+                      placeholder="Or paste an image URL..."
+                      value={photoUrlInput}
+                      disabled={uploadedUrls.length >= 4}
+                      onChange={(e) => setPhotoUrlInput(e.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!photoUrlInput.trim() || uploadedUrls.length >= 4}
+                      onClick={() => {
+                        const clean = photoUrlInput.trim()
+                        if (!clean) return
+                        setUploadedUrls((prev) => [...prev, clean].slice(0, 4))
+                        setPhotoUrlInput('')
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  {uploadedUrls.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {uploadedUrls.map((url, idx) => (
+                        <div key={`${url}-${idx}`} className="relative h-14 w-14">
+                          <img
+                            src={url}
+                            alt={`Upload ${idx + 1}`}
+                            className="h-full w-full rounded-md object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Remove photo"
+                            onClick={() =>
+                              setUploadedUrls((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
+                            className="absolute -top-1.5 -right-1.5 rounded-full bg-zinc-900 p-0.5 text-white"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
                 <form.Subscribe
                   selector={(state) => [state.canSubmit, state.isSubmitting]}
                 >
@@ -263,6 +462,31 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
           </CardContent>
         </Card>
       </div>
+
+      {lightboxUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Review photo preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <button
+            type="button"
+            aria-label="Close photo preview"
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Customer review photo"
+            className="max-h-[85vh] max-w-full rounded-xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      ) : null}
     </section>
   )
 }

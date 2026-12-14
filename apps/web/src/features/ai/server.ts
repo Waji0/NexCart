@@ -23,7 +23,8 @@ import {
 } from '@nexcart/db/schema'
 import { logAuditEvent } from '../../lib/audit'
 import { getDb } from '../../lib/db'
-import { enforceRateLimit } from '../../lib/rate-limit.server'
+import { enforceRateLimit, enforceRateLimitAsync } from '../../lib/rate-limit.server'
+import { getCachedJson, setCachedJson } from '../../lib/redis.server'
 import { getOptionalUserId } from '../account/account-helpers.server'
 import { requireAdminUser } from '../admin/admin-helpers.server'
 import {
@@ -36,10 +37,18 @@ import type {
   AiReviewSummaryResult,
   AssistantChatResponse,
   GeneratedProductCopy,
+  GiftFinderResponse,
 } from './types'
 
 const reviewSummarySchema = z.object({
   productId: z.string().uuid(),
+})
+
+const giftFinderSchema = z.object({
+  recipient: z.string().min(1).max(80),
+  vibe: z.string().min(1).max(100),
+  maxBudgetDollars: z.number().min(10).max(5000).optional().nullable(),
+  occasion: z.string().max(80).optional().default(''),
 })
 
 export const semanticSearchFn = createServerFn({ method: 'GET' })
@@ -186,6 +195,12 @@ export const chatWithAssistantFn = createServerFn({ method: 'POST' })
 export const getAiReviewSummaryFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => reviewSummarySchema.parse(raw))
   .handler(async ({ data }): Promise<AiReviewSummaryResult> => {
+    const cacheKey = `cache:ai:review-summary:${data.productId}`
+    const cached = await getCachedJson<AiReviewSummaryResult>(cacheKey)
+    if (cached) {
+      return cached
+    }
+
     const db = getDb()
     const approvedReviews = await db
       .select()
@@ -237,7 +252,7 @@ export const getAiReviewSummaryFn = createServerFn({ method: 'GET' })
       fallbackSummary,
     )
 
-    return {
+    const result: AiReviewSummaryResult = {
       hasEnoughReviews: true,
       reviewCount: approvedReviews.length,
       averageRating,
@@ -248,6 +263,75 @@ export const getAiReviewSummaryFn = createServerFn({ method: 'GET' })
       cons: critical
         .slice(0, 2)
         .map((r) => r.title || r.body.slice(0, 72)),
+      mode: completion.mode,
+    }
+
+    await setCachedJson(cacheKey, result, 600)
+    return result
+  })
+
+export const findGiftsFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => giftFinderSchema.parse(raw))
+  .handler(async ({ data }): Promise<GiftFinderResponse> => {
+    await enforceRateLimitAsync({
+      namespace: 'ai-gift-finder',
+      limit: 20,
+      windowMs: 60_000,
+    })
+
+    const budgetClause = data.maxBudgetDollars
+      ? `under $${data.maxBudgetDollars}`
+      : ''
+    const synthesizedQuery = [
+      data.vibe,
+      data.occasion,
+      data.recipient,
+      budgetClause,
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+    const { products: retrieved } = await retrieveRelevantCatalogProducts(
+      synthesizedQuery,
+      6,
+    )
+
+    const budgetLabel = data.maxBudgetDollars
+      ? `under $${data.maxBudgetDollars}`
+      : 'at any budget'
+    const headline = `Curated ${data.vibe} gifts for ${data.recipient} (${budgetLabel})`
+
+    const fallbackNote =
+      retrieved.length > 0
+        ? `We hand-picked ${retrieved.length} thoughtful ${data.vibe.toLowerCase()} picks tailored for ${data.recipient}${data.occasion ? ` for ${data.occasion}` : ''}, all ${budgetLabel} and ready to ship.`
+        : `We couldn't find exact catalog matches ${budgetLabel}, so try raising the budget or exploring another vibe.`
+
+    const catalogContext = retrieved
+      .map(
+        (p) =>
+          `- ${p.title} (${formatPrice(p.basePriceCents, p.currency)}): ${p.shortDescription ?? ''}`,
+      )
+      .join('\n')
+
+    const completion = await createChatCompletion(
+      [
+        {
+          role: 'system',
+          content:
+            'You are NexCart Gift Concierge. Write a warm, concise 2-sentence gift curation note explaining why these products fit the recipient, vibe, and budget.',
+        },
+        {
+          role: 'user',
+          content: `Recipient: ${data.recipient}\nVibe: ${data.vibe}\nOccasion: ${data.occasion || 'Any'}\nBudget: ${budgetLabel}\nProducts:\n${catalogContext || 'None'}`,
+        },
+      ],
+      fallbackNote,
+    )
+
+    return {
+      headline,
+      curatorNote: completion.content,
+      products: retrieved,
       mode: completion.mode,
     }
   })

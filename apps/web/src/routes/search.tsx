@@ -95,12 +95,6 @@ function SearchPage() {
   const [queryInput, setQueryInput] = useState(search.q ?? '')
   const [semanticMode, setSemanticMode] = useState(false)
 
-  const { data: semanticResults } = useQuery({
-    queryKey: ['ai', 'semantic-search', search.q] as const,
-    queryFn: () => semanticSearchFn({ data: { query: search.q ?? '', limit: 12 } }),
-    enabled: semanticMode && Boolean(search.q && search.q.trim().length >= 2),
-  })
-
   useEffect(() => {
     setQueryInput(search.q ?? '')
     if (search.q) {
@@ -122,6 +116,17 @@ function SearchPage() {
       page: search.page,
     }),
   )
+
+  const trimmedQuery = (search.q ?? '').trim()
+  const isNaturalLanguage = trimmedQuery.split(/\s+/).filter(Boolean).length >= 2
+  const autoSemanticTriggered = isNaturalLanguage && results.items.length < 3
+  const showSemantic = semanticMode || autoSemanticTriggered
+
+  const { data: semanticResults } = useQuery({
+    queryKey: ['ai', 'semantic-search', trimmedQuery] as const,
+    queryFn: () => semanticSearchFn({ data: { query: trimmedQuery, limit: 6 } }),
+    enabled: showSemantic && trimmedQuery.length >= 2,
+  })
 
   const { data: popularSearches = [] } = useQuery(popularSearchesQueryOptions())
 
@@ -353,11 +358,13 @@ function SearchPage() {
             </div>
           </div>
 
-          {semanticMode && semanticResults && semanticResults.products.length > 0 ? (
+          {showSemantic && semanticResults && semanticResults.products.length > 0 ? (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
               <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                Semantic AI Matches ({semanticResults.mode})
+                {semanticMode
+                  ? `Semantic AI Matches (${semanticResults.mode})`
+                  : `AI Vibe Matches for "${trimmedQuery}" (${semanticResults.mode})`}
               </p>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {semanticResults.products.map((p) => (

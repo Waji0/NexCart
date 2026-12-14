@@ -16,6 +16,7 @@ import { ProductImageZoom } from '../../features/catalog/components/product-imag
 import { RecentlyViewedSection } from '../../features/catalog/components/recently-viewed'
 import { productBySlugQueryOptions } from '../../features/catalog/queries'
 import { getShippingMethodsFn } from '../../features/checkout/server'
+import { ProductQaSection } from '../../features/questions/components/product-qa'
 import { ProductReviewsSection } from '../../features/reviews/components/product-reviews'
 import {
   useToggleWishlistMutation,
@@ -384,6 +385,9 @@ function ProductDetailPage() {
 
       <Separator className="my-12" />
       <ProductReviewsSection productId={product.id} />
+
+      <Separator className="my-12" />
+      <ProductQaSection productId={product.id} />
 
       <Separator className="my-12" />
       <RecentlyViewedSection excludeProductId={product.id} />

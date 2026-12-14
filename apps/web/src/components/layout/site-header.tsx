@@ -16,6 +16,7 @@ const navItems = [
   { to: '/', label: 'Home' },
   { to: '/products', label: 'Products' },
   { to: '/search', label: 'Search' },
+  { to: '/gift-finder', label: 'Gift Finder' },
 ] as const
 
 export function SiteHeader() {

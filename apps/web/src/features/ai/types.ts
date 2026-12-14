@@ -47,3 +47,10 @@ export interface AdminInsightResponse {
   rows: Array<Array<string>>
   mode: AiProviderMode
 }
+
+export interface GiftFinderResponse {
+  headline: string
+  curatorNote: string
+  products: AiProductCard[]
+  mode: AiProviderMode
+}
