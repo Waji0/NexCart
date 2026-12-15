@@ -4,7 +4,9 @@ import {
   BarChart3,
   Box,
   Command,
+  Mail,
   MessageSquare,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
@@ -31,10 +33,17 @@ const adminNavItems = [
   { to: '/admin', label: 'Overview', icon: BarChart3, exact: true },
   { to: '/admin/products', label: 'Products', icon: Box, exact: false },
   { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, exact: false },
+  {
+    to: '/admin/abandoned-carts',
+    label: 'Abandoned Carts',
+    icon: Mail,
+    exact: false,
+  },
   { to: '/admin/coupons', label: 'Coupons', icon: Tag, exact: false },
   { to: '/admin/reviews', label: 'Reviews', icon: MessageSquare, exact: false },
   { to: '/admin/customers', label: 'Customers', icon: Users, exact: false },
   { to: '/admin/ai', label: 'AI Studio', icon: Sparkles, exact: false },
+  { to: '/admin/settings', label: 'Settings & CMS', icon: Settings, exact: false },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: Activity, exact: false },
 ] as const
 

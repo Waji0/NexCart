@@ -13,6 +13,23 @@ function createAuthInstance() {
         .filter(Boolean)
     : [baseURL]
 
+  const socialProviders: Record<
+    string,
+    { clientId: string; clientSecret: string }
+  > = {}
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    socialProviders.google = {
+      clientId: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    }
+  }
+  if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
+    socialProviders.github = {
+      clientId: process.env.GITHUB_CLIENT_ID,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    }
+  }
+
   return betterAuth({
     baseURL,
     secret: process.env.AUTH_SECRET,
@@ -30,6 +47,7 @@ function createAuthInstance() {
       enabled: true,
       minPasswordLength: 8,
     },
+    ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
     user: {
       additionalFields: {
         role: {

@@ -8,9 +8,12 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import { formatPrice } from '@nexcart/core/currency'
-import { Badge, Card, Input } from '@nexcart/ui'
+import { Badge, Button, Card, Input } from '@nexcart/ui'
 import { adminOrdersQueryOptions } from '../../features/admin/queries'
-import { updateAdminOrderStatusFn } from '../../features/admin/server'
+import {
+  refundAdminOrderFn,
+  updateAdminOrderStatusFn,
+} from '../../features/admin/server'
 import type { AdminOrderRow } from '../../features/admin/types'
 import { addToast } from '../../stores/ui-store'
 
@@ -41,6 +44,22 @@ function AdminOrdersPage() {
     onError: (err) => {
       addToast({
         title: 'Failed to update order',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const refundMutation = useMutation({
+    mutationFn: (orderId: string) =>
+      refundAdminOrderFn({ data: { orderId } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['admin'] })
+      addToast({ title: 'Order refunded', variant: 'success' })
+    },
+    onError: (err) => {
+      addToast({
+        title: 'Refund failed',
         description: err instanceof Error ? err.message : 'Please try again.',
         variant: 'destructive',
       })
@@ -115,8 +134,32 @@ function AdminOrdersPage() {
           </span>
         ),
       }),
+      columnHelper.display({
+        id: 'refund',
+        header: 'Actions',
+        cell: ({ row }) => {
+          const canRefund =
+            row.original.status !== 'refunded' &&
+            row.original.status !== 'cancelled' &&
+            row.original.status !== 'pending'
+          return canRefund ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2.5 text-xs"
+              disabled={refundMutation.isPending}
+              onClick={() => refundMutation.mutate(row.original.id)}
+            >
+              Refund
+            </Button>
+          ) : (
+            <span className="text-xs text-zinc-400">—</span>
+          )
+        },
+      }),
     ],
-    [statusMutation],
+    [statusMutation, refundMutation],
   )
 
   const table = useReactTable({

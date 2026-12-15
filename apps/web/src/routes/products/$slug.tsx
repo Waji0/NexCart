@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useThrottledCallback } from '@tanstack/react-pacer'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Check, ChevronRight, Heart, ShoppingBag, Star } from 'lucide-react'
+import { Bell, Check, ChevronRight, Heart, ShoppingBag, Star } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Button, Card, cn, Separator } from '@nexcart/ui'
 import { useAddToCartMutation } from '../../features/cart/queries'
@@ -16,6 +16,7 @@ import { ProductImageZoom } from '../../features/catalog/components/product-imag
 import { RecentlyViewedSection } from '../../features/catalog/components/recently-viewed'
 import { productBySlugQueryOptions } from '../../features/catalog/queries'
 import { getShippingMethodsFn } from '../../features/checkout/server'
+import { subscribeBackInStockFn } from '../../features/ops/server'
 import { ProductQaSection } from '../../features/questions/components/product-qa'
 import { ProductReviewsSection } from '../../features/reviews/components/product-reviews'
 import {
@@ -23,6 +24,7 @@ import {
   wishlistQueryOptions,
 } from '../../features/wishlist/queries'
 import { recordRecentlyViewedItem } from '../../lib/recently-viewed-db'
+import { addToast } from '../../stores/ui-store'
 
 export const Route = createFileRoute('/products/$slug')({
   loader: async ({ context, params }) => {
@@ -71,6 +73,33 @@ function ProductDetailPage() {
   })
   const addToCart = useAddToCartMutation()
   const toggleWishlist = useToggleWishlistMutation()
+  const backInStockMutation = useMutation({
+    mutationFn: (vars: {
+      productId: string
+      variantId: string
+      productTitle: string
+      variantTitle: string
+    }) => subscribeBackInStockFn({ data: vars }),
+    onSuccess: (res) => {
+      addToast({
+        title: res.alreadySubscribed
+          ? 'Already subscribed'
+          : 'Back-in-stock alert saved',
+        description: res.alreadySubscribed
+          ? 'You are already on the alert list for this option.'
+          : 'We will notify you as soon as this option is restocked.',
+        variant: 'success',
+      })
+    },
+    onError: (err) => {
+      addToast({
+        title: 'Sign in to subscribe',
+        description:
+          err instanceof Error ? err.message : 'Please sign in first.',
+        variant: 'destructive',
+      })
+    },
+  })
 
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
@@ -345,6 +374,28 @@ function ProductDetailPage() {
               />
               {isWishlisted ? 'Saved' : 'Save'}
             </Button>
+
+            {!canPurchase && activeVariant ? (
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                disabled={backInStockMutation.isPending}
+                onClick={() =>
+                  backInStockMutation.mutate({
+                    productId: product.id,
+                    variantId: activeVariant.id,
+                    productTitle: product.title,
+                    variantTitle: activeVariant.title,
+                  })
+                }
+              >
+                <Bell className="h-4 w-4" />
+                {backInStockMutation.isPending
+                  ? 'Saving alert...'
+                  : 'Notify When Back in Stock'}
+              </Button>
+            ) : null}
           </div>
 
           <DeliveryEstimateCard

@@ -5,6 +5,7 @@ import { Menu, Shield, ShoppingBag, Sparkles, User, X } from 'lucide-react'
 import { isAdminRole } from '@nexcart/core/roles'
 import { Button } from '@nexcart/ui'
 import { cartQueryOptions } from '../../features/cart/queries'
+import { getActiveBannersFn } from '../../features/ops/server'
 import { HeaderSearch } from '../../features/search/components/header-search'
 import { signOut, useSession } from '../../lib/auth-client'
 import { openAiAssistant } from '../../stores/ai-store'
@@ -22,6 +23,12 @@ const navItems = [
 export function SiteHeader() {
   const { data: sessionData, isPending } = useSession()
   const { data: cart } = useQuery(cartQueryOptions())
+  const { data: activeBanners = [] } = useQuery({
+    queryKey: ['ops', 'banners', 'active'],
+    queryFn: () => getActiveBannersFn(),
+    staleTime: 60_000,
+  })
+  const topBanner = activeBanners[0] ?? null
   const mobileNavOpen = useStore(uiStore, (state) => state.mobileNavOpen)
   const navigate = useNavigate()
   const cartCount = cart?.itemCount ?? 0
@@ -43,6 +50,19 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/85 backdrop-blur dark:border-zinc-800/80 dark:bg-zinc-950/85">
+      {topBanner ? (
+        <div className="bg-zinc-900 px-4 py-1.5 text-center text-xs text-white dark:bg-zinc-100 dark:text-zinc-900">
+          <span>{topBanner.title}</span>
+          {topBanner.ctaLabel && topBanner.ctaHref ? (
+            <Link
+              to={topBanner.ctaHref}
+              className="ml-2 font-semibold underline underline-offset-2"
+            >
+              {topBanner.ctaLabel} →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
         <div className="flex items-center gap-8">
           <Link to="/" className="text-lg font-semibold tracking-tight">

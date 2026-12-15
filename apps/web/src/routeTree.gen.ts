@@ -23,6 +23,7 @@ import { Route as AccountAddressesRouteImport } from './routes/account/addresses
 import { Route as AccountOrdersRouteImport } from './routes/account/orders'
 import { Route as AccountWishlistRouteImport } from './routes/account/wishlist'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminAbandonedCartsRouteImport } from './routes/admin/abandoned-carts'
 import { Route as AdminAiRouteImport } from './routes/admin/ai'
 import { Route as AdminAuditLogsRouteImport } from './routes/admin/audit-logs'
 import { Route as AdminCouponsRouteImport } from './routes/admin/coupons'
@@ -30,6 +31,7 @@ import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
 import { Route as AdminProductsRouteImport } from './routes/admin/products'
 import { Route as AdminReviewsRouteImport } from './routes/admin/reviews'
+import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
@@ -37,6 +39,7 @@ import { Route as CategoriesSlugRouteImport } from './routes/categories/$slug'
 import { Route as OrdersOrderNumberRouteImport } from './routes/orders/$orderNumber'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
 import { Route as ProductsSlugRouteImport } from './routes/products/$slug'
+import { Route as WishlistShareTokenRouteImport } from './routes/wishlist/$shareToken'
 import { Route as ApiAiChatRouteImport } from './routes/api/ai/chat'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiUploadsPresignRouteImport } from './routes/api/uploads/presign'
@@ -112,6 +115,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAbandonedCartsRoute = AdminAbandonedCartsRouteImport.update({
+  id: '/abandoned-carts',
+  path: '/abandoned-carts',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAiRoute = AdminAiRouteImport.update({
   id: '/ai',
   path: '/ai',
@@ -145,6 +153,11 @@ const AdminProductsRoute = AdminProductsRouteImport.update({
 const AdminReviewsRoute = AdminReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -182,6 +195,11 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WishlistShareTokenRoute = WishlistShareTokenRouteImport.update({
+  id: '/wishlist/$shareToken',
+  path: '/wishlist/$shareToken',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAiChatRoute = ApiAiChatRouteImport.update({
   id: '/api/ai/chat',
   path: '/api/ai/chat',
@@ -216,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/wishlist': typeof AccountWishlistRoute
+  '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/audit-logs': typeof AdminAuditLogsRoute
   '/admin/coupons': typeof AdminCouponsRoute
@@ -223,12 +242,14 @@ export interface FileRoutesByFullPath {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/health': typeof ApiHealthRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/categories/$slug': typeof CategoriesSlugRoute
   '/orders/$orderNumber': typeof OrdersOrderNumberRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/wishlist/$shareToken': typeof WishlistShareTokenRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/products/': typeof ProductsIndexRoute
@@ -248,6 +269,7 @@ export interface FileRoutesByTo {
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/wishlist': typeof AccountWishlistRoute
+  '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/audit-logs': typeof AdminAuditLogsRoute
   '/admin/coupons': typeof AdminCouponsRoute
@@ -255,12 +277,14 @@ export interface FileRoutesByTo {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/health': typeof ApiHealthRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/categories/$slug': typeof CategoriesSlugRoute
   '/orders/$orderNumber': typeof OrdersOrderNumberRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/wishlist/$shareToken': typeof WishlistShareTokenRoute
   '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
   '/products': typeof ProductsIndexRoute
@@ -283,6 +307,7 @@ export interface FileRoutesById {
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/wishlist': typeof AccountWishlistRoute
+  '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
   '/admin/audit-logs': typeof AdminAuditLogsRoute
   '/admin/coupons': typeof AdminCouponsRoute
@@ -290,12 +315,14 @@ export interface FileRoutesById {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/health': typeof ApiHealthRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/categories/$slug': typeof CategoriesSlugRoute
   '/orders/$orderNumber': typeof OrdersOrderNumberRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/wishlist/$shareToken': typeof WishlistShareTokenRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/products/': typeof ProductsIndexRoute
@@ -319,6 +346,7 @@ export interface FileRouteTypes {
     | '/account/addresses'
     | '/account/orders'
     | '/account/wishlist'
+    | '/admin/abandoned-carts'
     | '/admin/ai'
     | '/admin/audit-logs'
     | '/admin/coupons'
@@ -326,12 +354,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/api/health'
     | '/auth/sign-in'
     | '/auth/sign-up'
     | '/categories/$slug'
     | '/orders/$orderNumber'
     | '/products/$slug'
+    | '/wishlist/$shareToken'
     | '/account/'
     | '/admin/'
     | '/products/'
@@ -351,6 +381,7 @@ export interface FileRouteTypes {
     | '/account/addresses'
     | '/account/orders'
     | '/account/wishlist'
+    | '/admin/abandoned-carts'
     | '/admin/ai'
     | '/admin/audit-logs'
     | '/admin/coupons'
@@ -358,12 +389,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/api/health'
     | '/auth/sign-in'
     | '/auth/sign-up'
     | '/categories/$slug'
     | '/orders/$orderNumber'
     | '/products/$slug'
+    | '/wishlist/$shareToken'
     | '/account'
     | '/admin'
     | '/products'
@@ -385,6 +418,7 @@ export interface FileRouteTypes {
     | '/account/addresses'
     | '/account/orders'
     | '/account/wishlist'
+    | '/admin/abandoned-carts'
     | '/admin/ai'
     | '/admin/audit-logs'
     | '/admin/coupons'
@@ -392,12 +426,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/api/health'
     | '/auth/sign-in'
     | '/auth/sign-up'
     | '/categories/$slug'
     | '/orders/$orderNumber'
     | '/products/$slug'
+    | '/wishlist/$shareToken'
     | '/account/'
     | '/admin/'
     | '/products/'
@@ -423,6 +459,7 @@ export interface RootRouteChildren {
   CategoriesSlugRoute: typeof CategoriesSlugRoute
   OrdersOrderNumberRoute: typeof OrdersOrderNumberRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
+  WishlistShareTokenRoute: typeof WishlistShareTokenRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   ApiAiChatRoute: typeof ApiAiChatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -530,6 +567,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/abandoned-carts': {
+      id: '/admin/abandoned-carts'
+      path: '/abandoned-carts'
+      fullPath: '/admin/abandoned-carts'
+      preLoaderRoute: typeof AdminAbandonedCartsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/ai': {
       id: '/admin/ai'
       path: '/ai'
@@ -577,6 +621,13 @@ declare module '@tanstack/react-router' {
       path: '/reviews'
       fullPath: '/admin/reviews'
       preLoaderRoute: typeof AdminReviewsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/api/health': {
@@ -628,6 +679,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/wishlist/$shareToken': {
+      id: '/wishlist/$shareToken'
+      path: '/wishlist/$shareToken'
+      fullPath: '/wishlist/$shareToken'
+      preLoaderRoute: typeof WishlistShareTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ai/chat': {
       id: '/api/ai/chat'
       path: '/api/ai/chat'
@@ -677,6 +735,7 @@ const AccountRouteWithChildren =
   AccountRoute._addFileChildren(AccountRouteChildren)
 
 interface AdminRouteChildren {
+  AdminAbandonedCartsRoute: typeof AdminAbandonedCartsRoute
   AdminAiRoute: typeof AdminAiRoute
   AdminAuditLogsRoute: typeof AdminAuditLogsRoute
   AdminCouponsRoute: typeof AdminCouponsRoute
@@ -684,10 +743,12 @@ interface AdminRouteChildren {
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminProductsRoute: typeof AdminProductsRoute
   AdminReviewsRoute: typeof AdminReviewsRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAbandonedCartsRoute: AdminAbandonedCartsRoute,
   AdminAiRoute: AdminAiRoute,
   AdminAuditLogsRoute: AdminAuditLogsRoute,
   AdminCouponsRoute: AdminCouponsRoute,
@@ -695,6 +756,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminOrdersRoute: AdminOrdersRoute,
   AdminProductsRoute: AdminProductsRoute,
   AdminReviewsRoute: AdminReviewsRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -716,6 +778,7 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesSlugRoute: CategoriesSlugRoute,
   OrdersOrderNumberRoute: OrdersOrderNumberRoute,
   ProductsSlugRoute: ProductsSlugRoute,
+  WishlistShareTokenRoute: WishlistShareTokenRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   ApiAiChatRoute: ApiAiChatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

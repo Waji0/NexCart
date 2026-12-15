@@ -9,7 +9,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import type { SortingState } from '@tanstack/react-table'
+import type { RowSelectionState, SortingState } from '@tanstack/react-table'
 import { Archive, Download, Pencil, Plus } from 'lucide-react'
 import { formatPrice } from '@nexcart/core/currency'
 import {
@@ -28,6 +28,7 @@ import {
 import { adminProductsQueryOptions } from '../../features/admin/queries'
 import {
   archiveAdminProductFn,
+  bulkUpdateAdminProductsFn,
   saveAdminProductFn,
   updateAdminStockFn,
 } from '../../features/admin/server'
@@ -90,6 +91,7 @@ function AdminProductsPage() {
   const queryClient = useQueryClient()
 
   const [sorting, setSorting] = useState<SortingState>([])
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [showEditor, setShowEditor] = useState(false)
@@ -217,8 +219,52 @@ function AdminProductsPage() {
     })
   }, [products, searchQuery, statusFilter])
 
+  const bulkMutation = useMutation({
+    mutationFn: (input: {
+      productIds: string[]
+      status?: 'draft' | 'active' | 'archived'
+      priceAdjustmentPct?: number
+    }) => bulkUpdateAdminProductsFn({ data: input }),
+    onSuccess: async (res) => {
+      setRowSelection({})
+      await queryClient.invalidateQueries({ queryKey: ['admin'] })
+      addToast({
+        title: `Updated ${res.updatedCount} product${res.updatedCount === 1 ? '' : 's'}`,
+        variant: 'success',
+      })
+    },
+    onError: (err) => {
+      addToast({
+        title: 'Bulk update failed',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'destructive',
+      })
+    },
+  })
+
   const columns = useMemo(
     () => [
+      columnHelper.display({
+        id: 'select',
+        header: ({ table: tbl }) => (
+          <input
+            type="checkbox"
+            aria-label="Select all products"
+            checked={tbl.getIsAllRowsSelected()}
+            onChange={tbl.getToggleAllRowsSelectedHandler()}
+            className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+          />
+        ),
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            aria-label={`Select ${row.original.title}`}
+            checked={row.getIsSelected()}
+            onChange={row.getToggleSelectedHandler()}
+            className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+          />
+        ),
+      }),
       columnHelper.accessor('title', {
         header: 'Product',
         cell: ({ row }) => (
@@ -340,11 +386,18 @@ function AdminProductsPage() {
   const table = useReactTable({
     data: filteredData,
     columns,
-    state: { sorting },
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    state: { sorting, rowSelection },
     onSortingChange: setSorting,
+    onRowSelectionChange: setRowSelection,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   })
+
+  const selectedProductIds = table
+    .getSelectedRowModel()
+    .rows.map((r) => r.original.id)
 
   return (
     <div className="space-y-6">
@@ -374,6 +427,82 @@ function AdminProductsPage() {
           </Button>
         </div>
       </div>
+
+      {selectedProductIds.length > 0 ? (
+        <Card className="border-zinc-900/20 bg-zinc-50 p-3 dark:border-zinc-100/20 dark:bg-zinc-900/60">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold">
+              {selectedProductIds.length} selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate({
+                    productIds: selectedProductIds,
+                    status: 'active',
+                  })
+                }
+              >
+                Set Active
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate({
+                    productIds: selectedProductIds,
+                    status: 'draft',
+                  })
+                }
+              >
+                Set Draft
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate({
+                    productIds: selectedProductIds,
+                    priceAdjustmentPct: -10,
+                  })
+                }
+              >
+                Price -10%
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate({
+                    productIds: selectedProductIds,
+                    priceAdjustmentPct: 10,
+                  })
+                }
+              >
+                Price +10%
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setRowSelection({})}
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       {showEditor ? (
         <Card>

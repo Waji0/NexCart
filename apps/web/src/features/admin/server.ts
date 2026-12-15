@@ -3,21 +3,27 @@ import { z } from 'zod'
 import { asc, desc, eq, inArray, sql } from '@nexcart/db'
 import {
   auditLogs,
+  cartItems,
+  carts,
   categories,
   coupons,
   inventoryRecords,
   orderEvents,
   orderItems,
   orders,
+  payments,
   productImages,
   products,
   productVariants,
+  refunds,
   reviews,
   shipments,
   users,
 } from '@nexcart/db/schema'
+import { sendAbandonedCartEmail } from '@nexcart/email'
 import { logAuditEvent } from '../../lib/audit'
 import { getDb } from '../../lib/db'
+import { getStripeClient } from '../../lib/stripe.server'
 import { requireAdminUser } from './admin-helpers.server'
 import type {
   AdminAnalyticsData,
@@ -742,3 +748,316 @@ export const getAdminAuditLogsFn = createServerFn({ method: 'GET' }).handler(
     }))
   },
 )
+
+const bulkUpdateProductsSchema = z.object({
+  productIds: z.array(z.string().uuid()).min(1).max(100),
+  status: z.enum(['draft', 'active', 'archived']).optional(),
+  priceAdjustmentPct: z.number().min(-90).max(500).optional(),
+})
+
+export const bulkUpdateAdminProductsFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => bulkUpdateProductsSchema.parse(raw))
+  .handler(async ({ data }) => {
+    const actor = await requireAdminUser()
+    const db = getDb()
+
+    await db.transaction(async (tx) => {
+      if (data.status) {
+        await tx
+          .update(products)
+          .set({ status: data.status, updatedAt: new Date() })
+          .where(inArray(products.id, data.productIds))
+      }
+
+      if (
+        data.priceAdjustmentPct !== undefined &&
+        data.priceAdjustmentPct !== 0
+      ) {
+        const multiplier = 1 + data.priceAdjustmentPct / 100
+        const targetProducts = await tx
+          .select({ id: products.id, basePriceCents: products.basePriceCents })
+          .from(products)
+          .where(inArray(products.id, data.productIds))
+
+        for (const p of targetProducts) {
+          const nextBase = Math.max(100, Math.round(p.basePriceCents * multiplier))
+          await tx
+            .update(products)
+            .set({ basePriceCents: nextBase, updatedAt: new Date() })
+            .where(eq(products.id, p.id))
+        }
+
+        const targetVariants = await tx
+          .select({ id: productVariants.id, priceCents: productVariants.priceCents })
+          .from(productVariants)
+          .where(inArray(productVariants.productId, data.productIds))
+
+        for (const v of targetVariants) {
+          const nextPrice = Math.max(100, Math.round(v.priceCents * multiplier))
+          await tx
+            .update(productVariants)
+            .set({ priceCents: nextPrice, updatedAt: new Date() })
+            .where(eq(productVariants.id, v.id))
+        }
+      }
+    })
+
+    await logAuditEvent({
+      actorId: actor.id,
+      action: 'admin.products.bulk_update',
+      entityType: 'product',
+      metadata: {
+        count: data.productIds.length,
+        status: data.status ?? null,
+        priceAdjustmentPct: data.priceAdjustmentPct ?? null,
+      },
+    })
+
+    return { updatedCount: data.productIds.length }
+  })
+
+const refundOrderSchema = z.object({
+  orderId: z.string().uuid(),
+  reason: z.string().max(200).optional().default('Admin-initiated refund'),
+})
+
+export const refundAdminOrderFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => refundOrderSchema.parse(raw))
+  .handler(async ({ data }) => {
+    const actor = await requireAdminUser()
+    const db = getDb()
+
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, data.orderId))
+      .limit(1)
+
+    if (!order) {
+      throw new Error('Order not found.')
+    }
+    if (order.status === 'refunded') {
+      throw new Error('Order is already refunded.')
+    }
+
+    const [payment] = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.orderId, order.id))
+      .limit(1)
+
+    let providerRefundId: string | null = null
+    const stripe = getStripeClient()
+    if (
+      stripe &&
+      payment?.provider === 'stripe' &&
+      payment.providerPaymentIntentId
+    ) {
+      const stripeRefund = await stripe.refunds.create({
+        payment_intent: payment.providerPaymentIntentId,
+      })
+      providerRefundId = stripeRefund.id
+    }
+
+    await db.transaction(async (tx) => {
+      if (payment) {
+        await tx
+          .insert(refunds)
+          .values({
+            paymentId: payment.id,
+            providerRefundId:
+              providerRefundId ?? `local-refund-${order.id}-${Date.now()}`,
+            amountCents: payment.amountCents,
+            reason: data.reason,
+          })
+          .onConflictDoNothing({ target: refunds.providerRefundId })
+
+        await tx
+          .update(payments)
+          .set({ status: 'refunded', updatedAt: new Date() })
+          .where(eq(payments.id, payment.id))
+      }
+
+      await tx
+        .update(orders)
+        .set({ status: 'refunded', updatedAt: new Date() })
+        .where(eq(orders.id, order.id))
+
+      await tx.insert(orderEvents).values({
+        orderId: order.id,
+        status: 'refunded',
+        note: `${data.reason}${providerRefundId ? ` (Stripe ${providerRefundId})` : ''}`,
+        actorId: actor.id,
+      })
+    })
+
+    await logAuditEvent({
+      actorId: actor.id,
+      action: 'admin.order.refund',
+      entityType: 'order',
+      entityId: order.id,
+      metadata: {
+        orderNumber: order.orderNumber,
+        amountCents: order.totalCents,
+        providerRefundId,
+      },
+    })
+
+    return { ok: true, providerRefundId }
+  })
+
+export interface AdminAbandonedCartRow {
+  cartId: string
+  customerEmail: string | null
+  customerName: string | null
+  itemCount: number
+  subtotalCents: number
+  currency: string
+  updatedAt: string
+  items: Array<{
+    productTitle: string
+    quantity: number
+    unitPriceCents: number
+  }>
+}
+
+export const getAdminAbandonedCartsFn = createServerFn({
+  method: 'GET',
+}).handler(async (): Promise<AdminAbandonedCartRow[]> => {
+  await requireAdminUser()
+  const db = getDb()
+
+  const cartRows = await db
+    .select({
+      cart: carts,
+      userName: users.name,
+      userEmail: users.email,
+    })
+    .from(carts)
+    .leftJoin(users, eq(users.id, carts.userId))
+    .orderBy(desc(carts.updatedAt))
+    .limit(50)
+
+  if (cartRows.length === 0) return []
+
+  const cartIds = cartRows.map((c) => c.cart.id)
+  const itemRows = await db
+    .select({
+      cartId: cartItems.cartId,
+      quantity: cartItems.quantity,
+      unitPriceCents: cartItems.unitPriceCents,
+      productTitle: products.title,
+    })
+    .from(cartItems)
+    .innerJoin(products, eq(products.id, cartItems.productId))
+    .where(inArray(cartItems.cartId, cartIds))
+
+  const itemsByCart = new Map<
+    string,
+    Array<{ productTitle: string; quantity: number; unitPriceCents: number }>
+  >()
+  for (const row of itemRows) {
+    const list = itemsByCart.get(row.cartId) ?? []
+    list.push({
+      productTitle: row.productTitle,
+      quantity: row.quantity,
+      unitPriceCents: row.unitPriceCents,
+    })
+    itemsByCart.set(row.cartId, list)
+  }
+
+  return cartRows
+    .map((entry) => {
+      const items = itemsByCart.get(entry.cart.id) ?? []
+      const itemCount = items.reduce((sum, i) => sum + i.quantity, 0)
+      const subtotalCents = items.reduce(
+        (sum, i) => sum + i.unitPriceCents * i.quantity,
+        0,
+      )
+      return {
+        cartId: entry.cart.id,
+        customerEmail: entry.userEmail ?? null,
+        customerName: entry.userName ?? null,
+        itemCount,
+        subtotalCents,
+        currency: entry.cart.currency,
+        updatedAt: entry.cart.updatedAt.toISOString(),
+        items,
+      }
+    })
+    .filter((c) => c.itemCount > 0)
+})
+
+const sendRecoverySchema = z.object({
+  cartId: z.string().uuid(),
+  couponCode: z.string().max(40).optional().default(''),
+})
+
+export const sendCartRecoveryEmailFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => sendRecoverySchema.parse(raw))
+  .handler(async ({ data }) => {
+    const actor = await requireAdminUser()
+    const db = getDb()
+
+    const [cartRow] = await db
+      .select({
+        cart: carts,
+        userName: users.name,
+        userEmail: users.email,
+      })
+      .from(carts)
+      .leftJoin(users, eq(users.id, carts.userId))
+      .where(eq(carts.id, data.cartId))
+      .limit(1)
+
+    if (!cartRow?.userEmail) {
+      throw new Error('Cannot send recovery email to an anonymous cart.')
+    }
+
+    const items = await db
+      .select({
+        productTitle: products.title,
+        quantity: cartItems.quantity,
+        unitPriceCents: cartItems.unitPriceCents,
+      })
+      .from(cartItems)
+      .innerJoin(products, eq(products.id, cartItems.productId))
+      .where(eq(cartItems.cartId, cartRow.cart.id))
+
+    if (items.length === 0) {
+      throw new Error('This cart is now empty.')
+    }
+
+    const subtotalCents = items.reduce(
+      (sum, i) => sum + i.unitPriceCents * i.quantity,
+      0,
+    )
+    const appUrl = (process.env.APP_URL ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    )
+
+    const result = await sendAbandonedCartEmail({
+      to: cartRow.userEmail,
+      customerName: cartRow.userName ?? 'there',
+      checkoutUrl: `${appUrl}/checkout`,
+      currency: cartRow.cart.currency,
+      subtotalCents,
+      couponCode: data.couponCode.trim() || null,
+      items,
+    })
+
+    await logAuditEvent({
+      actorId: actor.id,
+      action: 'admin.cart.recovery_email_sent',
+      entityType: 'cart',
+      entityId: cartRow.cart.id,
+      metadata: {
+        to: cartRow.userEmail,
+        couponCode: data.couponCode.trim() || null,
+        mode: result.mode,
+      },
+    })
+
+    return result
+  })
