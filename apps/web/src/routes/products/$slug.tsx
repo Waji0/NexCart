@@ -2,11 +2,20 @@ import { useEffect, useState } from 'react'
 import { useThrottledCallback } from '@tanstack/react-pacer'
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Bell, Check, ChevronRight, Heart, ShoppingBag, Star } from 'lucide-react'
-import { formatPrice } from '@nexcart/core/currency'
+import {
+  Bell,
+  Check,
+  ChevronRight,
+  Heart,
+  RefreshCw,
+  Ruler,
+  ShoppingBag,
+  Star,
+} from 'lucide-react'
 import { Badge, Button, Card, cn, Separator } from '@nexcart/ui'
 import { useAddToCartMutation } from '../../features/cart/queries'
 import { DeliveryEstimateCard } from '../../features/catalog/components/delivery-estimate-card'
+import { FitAdvisorModal } from '../../features/catalog/components/fit-advisor-modal'
 import { MarkdownContent } from '../../features/catalog/components/markdown-content'
 import {
   getStockBadgeInfo,
@@ -24,6 +33,8 @@ import {
   wishlistQueryOptions,
 } from '../../features/wishlist/queries'
 import { recordRecentlyViewedItem } from '../../lib/recently-viewed-db'
+import { setAppliedCouponCode } from '../../stores/cart-store'
+import { useDisplayPrice } from '../../stores/currency-store'
 import { addToast } from '../../stores/ui-store'
 
 export const Route = createFileRoute('/products/$slug')({
@@ -104,6 +115,10 @@ function ProductDetailPage() {
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
   )
+  const [purchaseMode, setPurchaseMode] = useState<'once' | 'subscribe'>('once')
+  const [subscribeInterval, setSubscribeInterval] = useState<'30' | '60'>('30')
+  const [isFitAdvisorOpen, setIsFitAdvisorOpen] = useState(false)
+  const { format: formatDisplayPrice } = useDisplayPrice()
 
   useEffect(() => {
     if (!product) return
@@ -137,6 +152,10 @@ function ProductDetailPage() {
     null
 
   const displayPrice = activeVariant?.priceCents ?? product.basePriceCents
+  const effectiveDisplayPrice =
+    purchaseMode === 'subscribe'
+      ? Math.round(displayPrice * 0.9)
+      : displayPrice
   const displayCompareAt =
     activeVariant?.compareAtPriceCents ?? product.compareAtPriceCents
   const displayStockStatus = activeVariant?.stockStatus ?? product.stockStatus
@@ -147,6 +166,15 @@ function ProductDetailPage() {
 
   function handleAddToCart() {
     if (!product || !activeVariant) return
+    if (purchaseMode === 'subscribe') {
+      setAppliedCouponCode('WELCOME10')
+      addToast({
+        title: `Subscribe & Save (${subscribeInterval}-day delivery)`,
+        description:
+          '10% recurring savings selected — cancel or skip anytime in My Account.',
+        variant: 'success',
+      })
+    }
     handleThrottledAddToCart(product.id, activeVariant.id)
   }
 
@@ -275,12 +303,19 @@ function ProductDetailPage() {
 
           <div className="mt-5 flex items-baseline gap-3">
             <span className="text-3xl font-semibold tracking-tight">
-              {formatPrice(displayPrice, product.currency)}
+              {formatDisplayPrice(effectiveDisplayPrice, product.currency)}
             </span>
-            {displayCompareAt && displayCompareAt > displayPrice ? (
+            {purchaseMode === 'subscribe' ? (
               <span className="text-base text-zinc-400 line-through">
-                {formatPrice(displayCompareAt, product.currency)}
+                {formatDisplayPrice(displayPrice, product.currency)}
               </span>
+            ) : displayCompareAt && displayCompareAt > displayPrice ? (
+              <span className="text-base text-zinc-400 line-through">
+                {formatDisplayPrice(displayCompareAt, product.currency)}
+              </span>
+            ) : null}
+            {purchaseMode === 'subscribe' ? (
+              <Badge variant="success">Save 10%</Badge>
             ) : null}
           </div>
 
@@ -306,9 +341,19 @@ function ProductDetailPage() {
 
           {product.variants.length > 0 ? (
             <div className="mt-6 space-y-3">
-              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                Select option
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Select option
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsFitAdvisorOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 underline underline-offset-4 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                >
+                  <Ruler className="h-3.5 w-3.5" />
+                  Fit &amp; Compatibility Guide
+                </button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {product.variants.map((variant) => {
                   const isSelected = activeVariant?.id === variant.id
@@ -338,7 +383,74 @@ function ProductDetailPage() {
             </div>
           ) : null}
 
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-6 grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setPurchaseMode('once')}
+              className={cn(
+                'rounded-xl border p-3 text-left transition-colors',
+                purchaseMode === 'once'
+                  ? 'border-zinc-900 bg-zinc-50 dark:border-zinc-100 dark:bg-zinc-900/70'
+                  : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-800',
+              )}
+            >
+              <p className="text-xs font-semibold">One-time purchase</p>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {formatDisplayPrice(displayPrice, product.currency)}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPurchaseMode('subscribe')}
+              className={cn(
+                'rounded-xl border p-3 text-left transition-colors',
+                purchaseMode === 'subscribe'
+                  ? 'border-emerald-600 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30'
+                  : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-800',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1 text-xs font-semibold">
+                  <RefreshCw className="h-3 w-3 text-emerald-600" />
+                  Subscribe &amp; Save
+                </p>
+                <Badge variant="success" className="px-1.5 py-0 text-[10px]">
+                  -10%
+                </Badge>
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {formatDisplayPrice(
+                  Math.round(displayPrice * 0.9),
+                  product.currency,
+                )}{' '}
+                · Every {subscribeInterval} days
+              </p>
+            </button>
+          </div>
+
+          {purchaseMode === 'subscribe' ? (
+            <div className="mt-2 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <span>Delivery cadence:</span>
+              {(['30', '60'] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setSubscribeInterval(days)}
+                  className={cn(
+                    'rounded-full border px-2.5 py-0.5 text-xs',
+                    subscribeInterval === days
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-zinc-200 dark:border-zinc-800',
+                  )}
+                >
+                  Every {days} days
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="mt-6 flex flex-wrap gap-3">
             <Button
               type="button"
               size="lg"
@@ -461,6 +573,14 @@ function ProductDetailPage() {
           </section>
         </>
       ) : null}
+      <FitAdvisorModal
+        isOpen={isFitAdvisorOpen}
+        onClose={() => setIsFitAdvisorOpen(false)}
+        productTitle={product.title}
+        variants={product.variants}
+        attributes={product.attributes}
+        onSelectVariant={(variantId) => setSelectedVariantId(variantId)}
+      />
     </div>
   )
 }

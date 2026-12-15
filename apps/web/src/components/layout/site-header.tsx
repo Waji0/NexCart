@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -10,6 +11,13 @@ import { HeaderSearch } from '../../features/search/components/header-search'
 import { signOut, useSession } from '../../lib/auth-client'
 import { openAiAssistant } from '../../stores/ai-store'
 import { openCartDrawer } from '../../stores/cart-store'
+import {
+  currencyStore,
+  hydrateDisplayCurrency,
+  setDisplayCurrency,
+  SUPPORTED_CURRENCIES,
+} from '../../stores/currency-store'
+import type { DisplayCurrency } from '../../stores/currency-store'
 import { addToast, setMobileNavOpen, uiStore } from '../../stores/ui-store'
 import { ThemeToggle } from '../theme/theme-toggle'
 
@@ -29,7 +37,12 @@ export function SiteHeader() {
     staleTime: 60_000,
   })
   const topBanner = activeBanners[0] ?? null
+  const displayCurrency = useStore(currencyStore, (state) => state.currency)
   const mobileNavOpen = useStore(uiStore, (state) => state.mobileNavOpen)
+
+  useEffect(() => {
+    hydrateDisplayCurrency()
+  }, [])
   const navigate = useNavigate()
   const cartCount = cart?.itemCount ?? 0
 
@@ -118,6 +131,25 @@ export function SiteHeader() {
               </span>
             ) : null}
           </Button>
+
+          <select
+            aria-label="Select display currency"
+            value={displayCurrency}
+            onChange={(e) =>
+              setDisplayCurrency(e.target.value as DisplayCurrency)
+            }
+            className="hidden h-8 rounded-md border border-zinc-200 bg-transparent px-1.5 text-xs font-medium text-zinc-700 sm:block dark:border-zinc-800 dark:text-zinc-300"
+          >
+            {SUPPORTED_CURRENCIES.map((code) => (
+              <option
+                key={code}
+                value={code}
+                className="bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100"
+              >
+                {code}
+              </option>
+            ))}
+          </select>
 
           <ThemeToggle />
 

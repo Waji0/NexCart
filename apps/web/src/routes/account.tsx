@@ -5,7 +5,15 @@ import {
   redirect,
   useNavigate,
 } from '@tanstack/react-router'
-import { Heart, LogOut, MapPin, Package, Shield, User } from 'lucide-react'
+import {
+  Award,
+  Heart,
+  LogOut,
+  MapPin,
+  Package,
+  Shield,
+  User,
+} from 'lucide-react'
 import { isAdminRole } from '@nexcart/core/roles'
 import { Badge, Button } from '@nexcart/ui'
 import { getSessionFn } from '../features/auth/server'
@@ -17,6 +25,12 @@ const accountNavItems = [
   { to: '/account/orders', label: 'Orders', icon: Package, exact: false },
   { to: '/account/addresses', label: 'Addresses', icon: MapPin, exact: false },
   { to: '/account/wishlist', label: 'Wishlist', icon: Heart, exact: false },
+  {
+    to: '/account/rewards',
+    label: 'Rewards & Referrals',
+    icon: Award,
+    exact: false,
+  },
 ] as const
 
 export const Route = createFileRoute('/account')({

@@ -1,5 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Check, CheckCircle2, Gift, Package, Truck } from 'lucide-react'
+import { Check, CheckCircle2, Gift, Package, Plus, Sparkles, Truck } from 'lucide-react'
 import { z } from 'zod'
 import { formatPrice } from '@nexcart/core/currency'
 import {
@@ -14,6 +15,10 @@ import {
   cn,
   Separator,
 } from '@nexcart/ui'
+import {
+  cartUpsellsQueryOptions,
+  useAddToCartMutation,
+} from '../../features/cart/queries'
 import { getOrderByNumberFn } from '../../features/checkout/server'
 
 const TRACKING_STEPS = [
@@ -55,6 +60,8 @@ export const Route = createFileRoute('/orders/$orderNumber')({
 
 function OrderConfirmationPage() {
   const { order } = Route.useLoaderData()
+  const { data: postOrderUpsells = [] } = useQuery(cartUpsellsQueryOptions())
+  const addToCart = useAddToCartMutation()
   const activeStepIndex = TRACKING_STEPS.findIndex((s) => s.key === order.status)
   const isTerminalCancel =
     order.status === 'cancelled' || order.status === 'refunded'
@@ -266,6 +273,70 @@ function OrderConfirmationPage() {
           </Button>
         </CardFooter>
       </Card>
+
+      {postOrderUpsells.length > 0 ? (
+        <Card className="mt-8 border-amber-200/80 bg-amber-50/40 dark:border-amber-900/40 dark:bg-amber-950/20">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-amber-500" />
+              Thank-You Bonus Offer — Complete Your Setup
+            </CardTitle>
+            <CardDescription>
+              Popular accessories shoppers pair with their order — add in one
+              click.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            {postOrderUpsells.slice(0, 2).map((item) => (
+              <div
+                key={item.variantId}
+                className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <Link
+                  to="/products/$slug"
+                  params={{ slug: item.slug }}
+                  className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-900"
+                >
+                  {item.imageUrl ? (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : null}
+                </Link>
+                <div className="min-w-0 flex-1">
+                  <Link
+                    to="/products/$slug"
+                    params={{ slug: item.slug }}
+                    className="block truncate text-sm font-semibold hover:underline"
+                  >
+                    {item.title}
+                  </Link>
+                  <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    {formatPrice(item.priceCents, item.currency)}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={addToCart.isPending}
+                  onClick={() =>
+                    addToCart.mutate({
+                      productId: item.productId,
+                      variantId: item.variantId,
+                      quantity: 1,
+                    })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
     </section>
   )
 }

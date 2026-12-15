@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
-import { formatPrice } from '@nexcart/core/currency'
 import { Badge, Card, cn } from '@nexcart/ui'
+import { useDisplayPrice } from '../../../stores/currency-store'
 import { HighlightedText } from '../../search/components/highlighted-text'
 import type { ProductBadge, ProductListItem, StockStatus } from '../types'
 
@@ -67,6 +67,7 @@ export function ProductCard({
   highlightQuery,
 }: ProductCardProps) {
   const stockInfo = getStockBadgeInfo(product.stockStatus)
+  const { format: formatDisplayPrice } = useDisplayPrice()
   const isList = viewMode === 'list'
   const swatches = product.variantSwatches ?? []
   const [activeSwatchId, setActiveSwatchId] = useState<string | null>(
@@ -189,12 +190,12 @@ export function ProductCard({
         <div className="mt-4 flex items-end justify-between gap-2">
           <div className="flex items-baseline gap-2">
             <span className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              {formatPrice(displayPriceCents, product.currency)}
+              {formatDisplayPrice(displayPriceCents, product.currency)}
             </span>
             {product.compareAtPriceCents &&
             product.compareAtPriceCents > displayPriceCents ? (
               <span className="text-xs text-zinc-400 line-through">
-                {formatPrice(product.compareAtPriceCents, product.currency)}
+                {formatDisplayPrice(product.compareAtPriceCents, product.currency)}
               </span>
             ) : null}
           </div>

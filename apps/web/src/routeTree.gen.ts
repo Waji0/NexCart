@@ -21,6 +21,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as AccountAddressesRouteImport } from './routes/account/addresses'
 import { Route as AccountOrdersRouteImport } from './routes/account/orders'
+import { Route as AccountRewardsRouteImport } from './routes/account/rewards'
 import { Route as AccountWishlistRouteImport } from './routes/account/wishlist'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAbandonedCartsRouteImport } from './routes/admin/abandoned-carts'
@@ -103,6 +104,11 @@ const AccountAddressesRoute = AccountAddressesRouteImport.update({
 const AccountOrdersRoute = AccountOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
+  getParentRoute: () => AccountRoute,
+} as any)
+const AccountRewardsRoute = AccountRewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
   getParentRoute: () => AccountRoute,
 } as any)
 const AccountWishlistRoute = AccountWishlistRouteImport.update({
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
+  '/account/rewards': typeof AccountRewardsRoute
   '/account/wishlist': typeof AccountWishlistRoute
   '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
+  '/account/rewards': typeof AccountRewardsRoute
   '/account/wishlist': typeof AccountWishlistRoute
   '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
@@ -306,6 +314,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/orders': typeof AccountOrdersRoute
+  '/account/rewards': typeof AccountRewardsRoute
   '/account/wishlist': typeof AccountWishlistRoute
   '/admin/abandoned-carts': typeof AdminAbandonedCartsRoute
   '/admin/ai': typeof AdminAiRoute
@@ -345,6 +354,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/account/addresses'
     | '/account/orders'
+    | '/account/rewards'
     | '/account/wishlist'
     | '/admin/abandoned-carts'
     | '/admin/ai'
@@ -380,6 +390,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/account/addresses'
     | '/account/orders'
+    | '/account/rewards'
     | '/account/wishlist'
     | '/admin/abandoned-carts'
     | '/admin/ai'
@@ -417,6 +428,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/account/addresses'
     | '/account/orders'
+    | '/account/rewards'
     | '/account/wishlist'
     | '/admin/abandoned-carts'
     | '/admin/ai'
@@ -551,6 +563,13 @@ declare module '@tanstack/react-router' {
       path: '/orders'
       fullPath: '/account/orders'
       preLoaderRoute: typeof AccountOrdersRouteImport
+      parentRoute: typeof AccountRoute
+    }
+    '/account/rewards': {
+      id: '/account/rewards'
+      path: '/rewards'
+      fullPath: '/account/rewards'
+      preLoaderRoute: typeof AccountRewardsRouteImport
       parentRoute: typeof AccountRoute
     }
     '/account/wishlist': {
@@ -720,6 +739,7 @@ declare module '@tanstack/react-router' {
 interface AccountRouteChildren {
   AccountAddressesRoute: typeof AccountAddressesRoute
   AccountOrdersRoute: typeof AccountOrdersRoute
+  AccountRewardsRoute: typeof AccountRewardsRoute
   AccountWishlistRoute: typeof AccountWishlistRoute
   AccountIndexRoute: typeof AccountIndexRoute
 }
@@ -727,6 +747,7 @@ interface AccountRouteChildren {
 const AccountRouteChildren: AccountRouteChildren = {
   AccountAddressesRoute: AccountAddressesRoute,
   AccountOrdersRoute: AccountOrdersRoute,
+  AccountRewardsRoute: AccountRewardsRoute,
   AccountWishlistRoute: AccountWishlistRoute,
   AccountIndexRoute: AccountIndexRoute,
 }
